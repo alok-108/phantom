@@ -11,21 +11,21 @@ Register-ArgumentCompleter -CommandName 'phantom' -ScriptBlock {
     $tokens = $commandAst.ToString() -split '\s+'
     $subcommand = $null
     foreach ($token in $tokens) {
-        if ($token -in @('check', 'inspect', 'run', 'generate', 'diff', 'verify')) {
+        if ($token -in @('check', 'inspect', 'run', 'generate', 'diff', 'verify', 'catalog', 'strip')) {
             $subcommand = $token
             break
         }
     }
     $globalFlags = @('-h', '--help', '--version', '-V', '--no-color')
     if (-not $subcommand) {
-        $candidates = @('check', 'inspect', 'run', 'generate', 'diff', 'verify') + $globalFlags
+        $candidates = @('check', 'inspect', 'run', 'generate', 'diff', 'verify', 'catalog', 'strip') + $globalFlags
         return $candidates | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
             [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }
     }
     # check
     if ($subcommand -eq 'check') {
-        $flags = @('-h', '--help', '--strict', '--format', '--json', '--deny', '--allow-only')
+        $flags = @('-h', '--help', '-q', '--quiet', '--strict', '--format', '--json', '--exclude', '--deny', '--allow-only')
         $values = @('text', 'sarif')
         if ($wordToComplete -like '--format*') { $values = @('text', 'sarif') }
         $candidates = $flags + $values
@@ -37,13 +37,13 @@ Register-ArgumentCompleter -CommandName 'phantom' -ScriptBlock {
     }
     # run
     elseif ($subcommand -eq 'run') {
-        $flags = @('-h', '--help', '--timeout', '--max-output', '--deny', '--allow-only', '--handlers-from', '--allow-handler')
+        $flags = @('-h', '--help', '-q', '--quiet', '--timeout', '--max-output', '--deny', '--allow-only', '--handlers-from', '--allow-handler')
         $candidates = $flags
     }
     # generate
     elseif ($subcommand -eq 'generate') {
-        $flags = @('-h', '--help', '--stdin', '--intent', '--placement', '--encoding', '--output', '-o', '--dry-run', '--provider', '--plan-file', '--allow-remote')
-        $values = @('comment', 'whitespace', 'unicode')
+        $flags = @('-h', '--help', '--stdin', '--intent', '--placement', '--encoding', '--output', '-o', '--dry-run', '--provider', '--model', '--base-url', '--plan-file', '--allow-remote')
+        $values = @('comment', 'whitespace', 'unicode', 'gemini', 'openai', 'ollama')
         $candidates = $flags + $values
     }
     # diff
@@ -54,6 +54,17 @@ Register-ArgumentCompleter -CommandName 'phantom' -ScriptBlock {
     # verify
     elseif ($subcommand -eq 'verify') {
         $flags = @('-h', '--help', '--timeout', '--max-output', '--args', '--stdin-file')
+        $candidates = $flags
+    }
+    # catalog
+    elseif ($subcommand -eq 'catalog') {
+        $flags = @('-h', '--help', '--format', '--json', '--all', '--author', '--tag', '--warnings-only', '--require-meta', '--exclude', '--output', '-o')
+        $values = @('text', 'markdown', 'json')
+        $candidates = $flags + $values
+    }
+    # strip
+    elseif ($subcommand -eq 'strip') {
+        $flags = @('-h', '--help', '--invisible-only', '--output', '-o', '--in-place', '--check')
         $candidates = $flags
     }
     else {

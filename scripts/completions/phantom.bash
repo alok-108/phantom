@@ -18,14 +18,18 @@ _phantom() {
     # Values for flags that take a fixed set of values.
     case "$prev" in
         --format)
-            COMPREPLY=( $(compgen -W "text sarif" -- "$cur") )
+            COMPREPLY=( $(compgen -W "text sarif markdown json" -- "$cur") )
             return 0
             ;;
         --encoding)
             COMPREPLY=( $(compgen -W "comment whitespace unicode" -- "$cur") )
             return 0
             ;;
-        --deny|--allow-only|--timeout|--max-output|--handlers-from|--allow-handler|--intent|--placement|--output|-o|--provider|--plan-file|--args|--stdin-file)
+        --provider)
+            COMPREPLY=( $(compgen -W "gemini openai ollama" -- "$cur") )
+            return 0
+            ;;
+        --deny|--allow-only|--timeout|--max-output|--handlers-from|--allow-handler|--intent|--placement|--output|-o|--model|--base-url|--plan-file|--args|--stdin-file|--exclude|--author|--tag|--require-meta)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
@@ -37,7 +41,7 @@ _phantom() {
         if [[ "$cur" == -* ]]; then
             COMPREPLY=( $(compgen -W "-h --help --version -V --no-color" -- "$cur") )
         else
-            COMPREPLY=( $(compgen -W "check inspect run generate diff verify" -- "$cur") )
+            COMPREPLY=( $(compgen -W "check inspect run generate diff verify catalog strip" -- "$cur") )
         fi
         return 0
     fi
@@ -51,7 +55,7 @@ _phantom() {
     case "$subcommand" in
         # check
         check)
-            COMPREPLY=( $(compgen -W "-h --help --strict --format --json --deny --allow-only" -- "$cur") )
+            COMPREPLY=( $(compgen -W "-h --help -q --quiet --strict --format --json --exclude --deny --allow-only" -- "$cur") )
             ;;
         # inspect
         inspect)
@@ -59,11 +63,11 @@ _phantom() {
             ;;
         # run
         run)
-            COMPREPLY=( $(compgen -W "-h --help --timeout --max-output --deny --allow-only --handlers-from --allow-handler" -- "$cur") )
+            COMPREPLY=( $(compgen -W "-h --help -q --quiet --timeout --max-output --deny --allow-only --handlers-from --allow-handler" -- "$cur") )
             ;;
         # generate
         generate)
-            COMPREPLY=( $(compgen -W "-h --help --stdin --intent --placement --encoding --output -o --dry-run --provider --plan-file --allow-remote" -- "$cur") )
+            COMPREPLY=( $(compgen -W "-h --help --stdin --intent --placement --encoding --output -o --dry-run --provider --model --base-url --plan-file --allow-remote" -- "$cur") )
             ;;
         # diff
         diff)
@@ -72,6 +76,14 @@ _phantom() {
         # verify
         verify)
             COMPREPLY=( $(compgen -W "-h --help --timeout --max-output --args --stdin-file" -- "$cur") )
+            ;;
+        # catalog
+        catalog)
+            COMPREPLY=( $(compgen -W "-h --help --format --json --all --author --tag --warnings-only --require-meta --exclude --output -o" -- "$cur") )
+            ;;
+        # strip
+        strip)
+            COMPREPLY=( $(compgen -W "-h --help --invisible-only --output -o --in-place --check" -- "$cur") )
             ;;
     esac
     return 0

@@ -15,34 +15,48 @@
 
 > **Contributors welcome.** New here? ⭐ **Star this repository** to bookmark it, pick a [good first issue](https://github.com/alok-108/phantom/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) (comment `/take` to claim instantly!), read the [Contributor Guide](docs/CONTRIBUTOR_GUIDE.md), and say hello in [Discussions](https://github.com/alok-108/phantom/discussions). Adding a new instruction takes four code edits. Issues labelled `mentor available` come with maintainer help. [Open in a Codespace](https://codespaces.new/alok-108/phantom) for a ready-to-go environment.
 
-**Phantom** is a dual-layer programming concept: ordinary Python source plus a second, structured *instruction layer* embedded in comments (or in whitespace / zero-width blocks), with no Phantom imports, decorators or wrappers in your code.
+**Phantom** is a zero-dependency dual-layer toolkit for Python: **audit entire repositories for hidden Unicode / Trojan Source attacks**, **build AST-bound ownership & provenance catalogs without imports**, and **embed a typed, validated instruction layer in ordinary Python comments**.
 
-> Version **0.1.1** — an early release. Small, tested, and honest about what it does not do (see [Limitations](#current-limitations)).
+> Version **0.1.1** — zero runtime dependencies, tested on Python 3.10–3.13, and honest about what it does not do (see [Limitations](#current-limitations)).
 
 <p align="center">
   <img src="docs/assets/demo.svg" alt="Terminal demo: python ignores the Phantom lines; phantom check validates them; phantom run applies them; phantom generate proposes them as a diff" width="100%">
 </p>
 
-## Why
+## Why use Phantom?
 
-Real Python code gets cluttered with scaffolding that isn't the business logic: metrics calls, lifecycle hooks, provenance notes, decorators, `import` lines for tooling. Phantom tries a different split. Your file stays ordinary Python. The scaffolding lives in a **second, typed, validated layer** next to it, which tools (and people) can read, check and apply, and which an LLM can propose **as a diff, never as a rewrite**.
+Phantom solves three practical problems in Python repositories without adding a single runtime dependency or modifying your code's AST:
 
-- **Your code is untouched.** `python app.py` runs it exactly as before. Phantom never edits it.
-- **The second layer is inspectable.** A formal grammar, `phantom check`, `phantom inspect`, and a strict audit for invisible characters.
-- **AI changes are verifiable.** `phantom generate` only inserts lines, and accepts a candidate only if the Python AST is identical to the original.
-- **Small and honest.** Seven instructions, no runtime dependencies, features labelled *Implemented / Experimental / Proposed*.
+1. **Zero-dependency Hidden-Unicode & Trojan Source Scanner (`phantom check --strict .`)**
+   Recursively scans any Python repository for bidirectional overrides (CVE-2021-42574), zero-width smuggling, Hangul fillers, variation selectors, and Unicode tag-block LLM prompt injections (`U+E0000–U+E0FFF`). Exports **JSON** and **SARIF 2.1.0** for GitHub Code Scanning, and strips hidden characters safely with `phantom strip --invisible-only`.
+2. **Zero-Import Ownership, Provenance & Audit Catalog (`phantom catalog .`)**
+   Annotate modules, classes, or functions with `meta.author`, `meta.license`, `meta.version`, `meta.tags`, `meta.description`, and `diagnostic.warn` in plain `#:` comments — no imports, no decorators, zero runtime overhead. Aggregate your whole repo into Markdown (`--format markdown -o CATALOG.md`) or JSON, bind annotations to Python AST symbols, and enforce compliance in CI with `--require-meta author --require-meta license`.
+3. **AST-Verified Dual-Layer Instrumentation & Local/Cloud AI Generation (`phantom generate`)**
+   Keep operational scaffolding (lifecycle hooks, bounded counters, diagnostics) in a typed, capability-gated second layer. Generate annotations safely via **local Ollama** (private, offline, zero dependencies), **OpenAI / OpenRouter / Groq / vLLM**, or **Gemini** — insert-only, AST-checked, and never rewriting your host code.
+
+- **Your code stays untouched.** `python app.py` runs it identically; `phantom strip` cleanly extracts pure Python.
+- **Zero core dependencies.** Pure Python standard library (`>=3.10`), including HTTP support for OpenAI-compatible and Ollama endpoints.
+- **13 typed instructions & strict security gates.** Formal grammar, capability policies, SARIF/JSON exports, and pre-commit + GitHub Action integration.
 
 ## Try it in 30 seconds
 
 ```bash
 pip install "git+https://github.com/alok-108/phantom.git"
+
+# 1. Audit any Python repo for hidden Unicode / Trojan Source characters
+phantom check --strict .
+
+# 2. Generate a Markdown ownership & diagnostics catalog for a repo
+phantom catalog docs/examples --format markdown
+
+# 3. Run a dual-layer Python file (zero imports in host code)
 printf 'print("Hello")\n#: phantom:0.1.0 diagnostic.note("it works")\n' > hello.py
 phantom run hello.py
 ```
 
 You should see `Hello` followed by a Phantom diagnostic `it works`. (Not on PyPI yet; see [docs/RELEASING.md](docs/RELEASING.md).)
 
-If Phantom looks useful or interesting, a star helps other people find it. If you want to shape it, the [good first issues](https://github.com/alok-108/phantom/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the best way in.
+If Phantom is useful to your team or workflow, a star helps other developers discover it. If you want to shape it, the [good first issues](https://github.com/alok-108/phantom/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the best way in.
 
 ## What it is
 
@@ -62,14 +76,14 @@ Phantom does not modify Python, install import hooks, or change your environment
 
 ## Features
 
-- Eight instructions: events, bounded counters, diagnostic notes, author/license/version metadata ([reference](docs/LANGUAGE_GUIDE.md)).
-- A formal grammar ([SPECIFICATION.md](SPECIFICATION.md)) and a typed, immutable IR.
-- Four encodings: **comment** (recommended), whitespace, zero-width Unicode, hybrid ([ENCODINGS.md](docs/ENCODINGS.md)).
-- Static validation with line/column diagnostics and SARIF export.
-- Strict audit for invisible and bidirectional characters (`--strict`).
-- Lifecycle events with plain-function handlers; per-instruction capabilities.
-- Optional LLM-assisted generator that proposes a *separate candidate file* and checks it ([GENERATOR.md](docs/GENERATOR.md)).
-- No runtime dependencies. No network use unless you run `generate` and consent.
+- **13 typed instructions**: events, bounded counters, diagnostic notes/warnings, and provenance metadata (`author`, `version`, `license`, `tags`, `description`) ([reference](docs/LANGUAGE_GUIDE.md)).
+- **Recursive repo auditing**: `phantom check --strict .` scans entire repositories (skipping `.git`, `.venv`, `__pycache__`) with `--exclude`, `--json`, and **SARIF 2.1.0** output.
+- **Project catalog & compliance gates**: `phantom catalog . --format markdown` builds AST-bound ownership and diagnostic reports and enforces `--require-meta` policies in CI.
+- **Safe stripping & Unicode sanitization**: `phantom strip` extracts pure host Python (AST-verified) or removes hidden invisible/bidirectional characters (`--invisible-only`).
+- **Four encodings**: **comment** (recommended), whitespace, zero-width Unicode, hybrid ([ENCODINGS.md](docs/ENCODINGS.md)).
+- **Multi-provider LLM generator**: built-in zero-dependency **Ollama** (local/private) and **OpenAI-compatible** (`openai`, OpenRouter, Groq, vLLM) providers plus optional **Gemini** ([GENERATOR.md](docs/GENERATOR.md)).
+- **Python library API**: import `parse`, `validate`, `audit_source`, `build_catalog`, `strip_phantom`, `strip_invisible`, and `PhantomRuntime` directly from `phantom`.
+- **Zero core runtime dependencies.** No network calls unless you run `generate` with a remote provider and consent.
 
 ## Install
 
@@ -108,12 +122,14 @@ Walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 | Command | Purpose | Executes your code? |
 | :--- | :--- | :--- |
-| `phantom check FILE [--strict] [--format sarif] [--deny CAP] [--allow-only CAP]` | Validate (optionally against a capability policy); exit 2 on errors | No |
-| `phantom inspect FILE [--json] [--strict] [--deny CAP] [--allow-only CAP]` | Show recognised instructions, locations, capabilities (and which a policy blocks) and any parse errors; exit 2 on parse errors or `--strict` findings | No |
-| `phantom run FILE [--timeout SEC] [--deny CAP] [--allow-only CAP] [--handlers-from DIR] [--allow-handler PATTERN] [-- ARGS]` | Validate, apply, run the host; exits with the host's status | **Yes** |
-| `phantom generate FILE --intent TEXT [--placement …] [--encoding …] [--output …] [--dry-run] [--allow-remote]` | Propose a candidate with Phantom instructions | No (sends source to the provider) |
+| `phantom check PATH... [--strict] [--json] [--format sarif] [--exclude GLOB] [--deny CAP]` | Recursively validate files or directories and audit hidden Unicode; exit 2 on errors | No |
+| `phantom catalog [PATH...] [--format text\|markdown\|json] [--author S] [--tag T] [--require-meta KEY] [-o FILE]` | Build an AST-bound repository metadata, ownership, and diagnostic catalog (exit 2 on missing required metadata) | No |
+| `phantom strip FILE [--invisible-only] [--check] [-o FILE \| --in-place]` | Remove Phantom layers (AST-verified) or sanitize invisible/bidi Unicode characters | No |
+| `phantom inspect FILE [--json] [--strict] [--deny CAP] [--allow-only CAP]` | Show recognised instructions, locations, capabilities, and parse errors | No |
+| `phantom run FILE [--timeout SEC] [--max-output BYTES] [--deny CAP] [--handlers-from DIR] [-- ARGS]` | Validate, apply instructions, and run the host; exits with the host's status | **Yes** |
+| `phantom generate FILE --intent TEXT [--provider gemini\|openai\|ollama] [--model M] [--base-url URL] [--allow-remote]` | Propose an AST-verified candidate with Phantom instructions | No (local Ollama stays offline; remote providers require consent) |
 | `phantom diff ORIGINAL CANDIDATE [--host-only] [--exit-code]` | Unified diff; opt in to exit 1 on differences, 2 on errors | No |
-| `phantom verify ORIGINAL CANDIDATE` | Run both and compare stdout/stderr/exit code | **Yes** (both) |
+| `phantom verify ORIGINAL CANDIDATE [--args ...] [--stdin-file FILE]` | Run both and compare stdout/stderr/exit code across test cases | **Yes** (both) |
 
 `python -m phantom …` is equivalent to `phantom …`.
 
@@ -123,16 +139,29 @@ Walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 | :--- | :--- |
 | `event.declare(name)` | declare an event |
 | `event.on(event, handler)` | register `"module.function"` for a declared event |
-| `diagnostic.note(message)` | record a located note |
+| `diagnostic.note(message)` | record a located informational note |
+| `diagnostic.warn(message)` | record a located warning diagnostic |
 | `counter.create(name, limit)` | bounded counter (`limit > 0`) |
 | `counter.increment(name)` | add 1 (logs an error diagnostic past the limit) |
-| `meta.author(name)` / `meta.version(version)` | provenance metadata |
+| `counter.decrement(name)` | subtract 1 (logs an error diagnostic below 0) |
+| `counter.reset(name)` | reset counter value back to 0 |
+| `meta.author(name)` | record module/component owner or author |
+| `meta.version(version)` | record module or annotation schema version |
+| `meta.license(spdx)` | record SPDX license identifier |
+| `meta.tags(csv)` | record comma-separated classification tags |
+| `meta.description(text)` | record short description of the instruction layer |
 
 Instruction effects are applied **at initialisation, before the host starts**, not when execution reaches the line. Only the lifecycle events `phantom.pre_execute`, `phantom.post_execute` and `phantom.shutdown` are fired.
 
 ## LLM generator
 
-`phantom generate` asks a model for a JSON plan from the real instruction registry, validates it, inserts the instructions as new lines at a location it resolves itself, and checks that the result is valid Python, valid Phantom, and has an **identical Python AST** to your original. It never overwrites your file and never runs the candidate. Using the Gemini provider sends your source to Google's service; this requires `--allow-remote`. The provider integration has not been run against the live API in this repository. Details and limits: [docs/GENERATOR.md](docs/GENERATOR.md).
+`phantom generate` asks a model for a JSON plan from the real instruction registry, validates it, inserts the instructions as new lines at a location it resolves itself, and checks that the result is valid Python, valid Phantom, and has an **identical Python AST** to your original. It never overwrites your file and never runs the candidate.
+
+- **Local & private (zero dependencies):** `phantom generate app.py --provider ollama --model llama3.2 --intent "add provenance metadata" -o candidate.py`
+- **OpenAI-compatible (zero dependencies):** `OPENAI_API_KEY=... phantom generate app.py --provider openai --model gpt-4o-mini --allow-remote --intent "..." -o candidate.py` (works with OpenAI, OpenRouter, Groq, Together, vLLM via `--base-url` or `OPENAI_BASE_URL`)
+- **Gemini:** `GEMINI_API_KEY=... phantom generate app.py --provider gemini --allow-remote --intent "..." -o candidate.py`
+
+Remote providers always require explicit consent (`--allow-remote`). Details and limits: [docs/GENERATOR.md](docs/GENERATOR.md).
 
 ## Security notes
 

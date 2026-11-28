@@ -38,9 +38,11 @@ phantom generate program.py --intent "count requests and note startup" \
 | `--encoding` | Asked interactively if omitted on a terminal. `comment` (default; `comments` accepted), `whitespace`, `unicode`. `hybrid` is refused by the generator: it cannot be validated reliably for LLM-chosen layouts |
 | `--output PATH` | Write the candidate here. Must differ from the input |
 | `--dry-run` | Show plan and diff; write nothing |
-| `--provider` | `gemini` (the only built-in) |
+| `--provider` | `gemini` (default), `openai` (any OpenAI-compatible endpoint), or `ollama` (local Ollama server; stays offline when targeting localhost) |
+| `--model NAME` | Override the default model for the selected provider |
+| `--base-url URL` | Override the API base URL for `openai` / `ollama` (e.g. OpenRouter, Groq, vLLM) |
 | `--plan-file PATH` | Use a local JSON plan instead of calling a provider; offline, nothing is sent (used by [the examples](examples/README.md)) |
-| `--allow-remote` | Consent to sending the source to the provider |
+| `--allow-remote` | Consent to sending the source to a remote provider (not required for localhost Ollama) |
 
 Exit codes: `0` candidate produced and validated, `1` usage/configuration/consent error, `2` generation or validation failed.
 
@@ -66,7 +68,8 @@ Running the candidate is a separate, explicit step by you (`phantom run candidat
 
 `phantom.generator.provider.LLMProvider` is a one-method interface (`complete(prompt) -> str`). Included:
 
-- `GeminiProvider` — uses the optional `google-genai` package and `GEMINI_API_KEY`. The model defaults to `gemini-2.5-flash` and can be changed with `PHANTOM_GEMINI_MODEL`. Requests use a 60-second timeout. The call shape (`genai.Client(api_key=…, http_options=HttpOptions(timeout=ms))`, `client.models.generate_content(model=…, contents=…)`) was checked against `google-genai` 2.32.0. **It has not been exercised against the live API** (no key, no paid calls): the tests drive it with a fake SDK. Check the current `google-genai` documentation and available model names before relying on it.
+- `OpenAICompatibleProvider` — zero-dependency stdlib (`urllib.request`) client supporting OpenAI (`--provider openai`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `PHANTOM_OPENAI_MODEL`, default `gpt-4o-mini`) and local Ollama (`--provider ollama`, `OLLAMA_HOST`, `PHANTOM_OLLAMA_MODEL`, default `llama3.2`, no API key required for localhost). Also works with OpenRouter, Groq, Together, and vLLM via `--base-url` / `OPENAI_BASE_URL`.
+- `GeminiProvider` — uses the optional `google-genai` package and `GEMINI_API_KEY`. The model defaults to `gemini-2.5-flash` and can be changed with `--model` or `PHANTOM_GEMINI_MODEL`. Requests use a 60-second timeout. The call shape (`genai.Client(api_key=…, http_options=HttpOptions(timeout=ms))`, `client.models.generate_content(model=…, contents=…)`) was checked against `google-genai` 2.32.0. **It has not been exercised against the live API** (no key, no paid calls): the tests drive it with a fake SDK. Check the current `google-genai` documentation and available model names before relying on it.
 - `RetryingProvider` — wraps any provider with bounded retries (default 2, max 5) and exponential backoff.
 - `StaticProvider` — returns canned text; used by the tests and useful offline.
 

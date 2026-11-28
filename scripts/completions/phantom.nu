@@ -36,6 +36,7 @@ export extern "phantom check" [
     --strict                     # Also report invisible/bidirectional code points outside zero-width blocks
     --format: string@"nu-complete phantom format" # Output format (text, json, sarif)
     --json                       # Output validation findings as JSON
+    --exclude: string            # Skip files matching glob PATTERN (repeatable)
     --deny: string               # Deny capability CAP (repeatable)
     --allow-only: string         # Allow ONLY capability CAP (repeatable)
     ...file: path                # Source file(s) to check
@@ -74,8 +75,9 @@ export extern "phantom generate" [
     --encoding: string@"nu-complete phantom encoding" # Target encoding (comment, whitespace, unicode)
     --output(-o): path           # Write the candidate here
     --dry-run                    # Show the diff; write nothing
-    --provider: string           # LLM provider (default: gemini)
+    --provider: string           # LLM provider: gemini, openai, or ollama (default: gemini)
     --model: string              # Model name
+    --base-url: string           # API base URL override
     --plan-file: path            # Use this local JSON plan instead of calling a provider
     --allow-remote               # Consent to sending the source to the remote provider
     file?: path                  # Source file to augment
@@ -101,4 +103,29 @@ export extern "phantom verify" [
     --stdin-file: path           # Stdin file supplied to both runs
     original: path               # Original program file
     candidate: path              # Candidate program file
+]
+
+# Build a project-wide metadata, ownership, and diagnostic catalog
+export extern "phantom catalog" [
+    --help(-h)                   # Show help
+    --format: string             # Output format (text, markdown, json)
+    --json                       # Output catalog as JSON
+    --all                        # Include unannotated Python files
+    --author: string             # Filter by meta.author
+    --tag: string                # Filter by meta.tags
+    --warnings-only              # Only show files with diagnostic.warn
+    --require-meta: string       # Exit 2 if any file is missing meta.KEY
+    --exclude: string            # Skip files matching glob PATTERN
+    --output(-o): path           # Write catalog to FILE
+    ...paths: path               # Files or directories to scan
+]
+
+# Strip Phantom instruction layers or invisible Unicode characters
+export extern "phantom strip" [
+    --help(-h)                   # Show help
+    --invisible-only             # Strip only invisible/bidirectional characters
+    --output(-o): path           # Write stripped output to FILE
+    --in-place                   # Modify FILE in place
+    --check                      # Exit 1 if stripping would change the file
+    file: path                   # Source file to strip
 ]

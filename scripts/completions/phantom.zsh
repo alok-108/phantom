@@ -20,6 +20,8 @@ _phantom() {
         'generate:Generate Phantom instructions using LLM'
         'diff:Unified diff between two source files'
         'verify:Compare runtime behavior of two programs'
+        'catalog:Build a project-wide metadata, ownership, and diagnostic catalog'
+        'strip:Strip Phantom instruction layers or invisible Unicode characters'
     )
 
     _arguments -C \
@@ -42,6 +44,7 @@ _phantom() {
                         '--strict[also report invisible/bidirectional code points outside zero-width blocks]' \
                         '--format[output format]:format:(text sarif)' \
                         '--json[output validation findings as JSON]' \
+                        '--exclude[skip files matching glob PATTERN]:pattern:' \
                         '--deny[deny a capability]:capability:' \
                         '--allow-only[grant only these capabilities]:capability:' \
                         '1:file:_files'
@@ -79,7 +82,9 @@ _phantom() {
                         '--encoding[instruction encoding]:encoding:(comment whitespace unicode)' \
                         '(-o --output)'{-o,--output}'[write the candidate here]:output:_files' \
                         '--dry-run[show the diff; write nothing]' \
-                        '--provider[LLM provider]:provider:' \
+                        '--provider[LLM provider]:provider:(gemini openai ollama)' \
+                        '--model[model name override]:model:' \
+                        '--base-url[API base URL override]:url:' \
                         '--plan-file[use this local JSON plan instead of calling a provider]:plan file:_files' \
                         '--allow-remote[consent to sending the source to the remote provider]' \
                         '1:file:_files'
@@ -104,6 +109,31 @@ _phantom() {
                         '--stdin-file[stdin file supplied to both runs]:stdin file:_files' \
                         '1:original:_files' \
                         '2:candidate:_files'
+                    ;;
+                # catalog
+                catalog)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[show help]' \
+                        '--format[output format]:format:(text markdown json)' \
+                        '--json[output catalog as JSON]' \
+                        '--all[include unannotated Python files]' \
+                        '--author[filter by meta.author]:author:' \
+                        '--tag[filter by meta.tags]:tag:' \
+                        '--warnings-only[only show files with diagnostic.warn]' \
+                        '--require-meta[require meta.KEY]:key:(author description license tags version)' \
+                        '--exclude[skip files matching glob PATTERN]:pattern:' \
+                        '(-o --output)'{-o,--output}'[write catalog to FILE]:output:_files' \
+                        '*:path:_files'
+                    ;;
+                # strip
+                strip)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[show help]' \
+                        '--invisible-only[strip only invisible/bidirectional characters]' \
+                        '(-o --output)'{-o,--output}'[write stripped output to FILE]:output:_files' \
+                        '--in-place[modify FILE in place]' \
+                        '--check[exit 1 if stripping would change the file]' \
+                        '1:file:_files'
                     ;;
             esac
             ;;

@@ -14,6 +14,8 @@ complete -c phantom -n "__fish_use_subcommand" -a run -d "Validate and run host 
 complete -c phantom -n "__fish_use_subcommand" -a generate -d "Propose Phantom instructions"
 complete -c phantom -n "__fish_use_subcommand" -a diff -d "Show diff between files"
 complete -c phantom -n "__fish_use_subcommand" -a verify -d "Compare behavior equivalence"
+complete -c phantom -n "__fish_use_subcommand" -a catalog -d "Build a project-wide metadata and diagnostic catalog"
+complete -c phantom -n "__fish_use_subcommand" -a strip -d "Strip Phantom layers or invisible characters"
 
 # Common options. -h/--help is offered by every subcommand; the global
 # --version and --no-color only apply before a subcommand is given.
@@ -25,6 +27,7 @@ complete -c phantom -n "__fish_use_subcommand" -l no-color -d "Omit ANSI color e
 complete -c phantom -n "__fish_seen_subcommand_from check" -l strict -d "Also report invisible/bidirectional code points outside zero-width blocks"
 complete -c phantom -n "__fish_seen_subcommand_from check" -l format -d "Output format" -r -a "text sarif"
 complete -c phantom -n "__fish_seen_subcommand_from check" -l json -d "Output validation findings as JSON"
+complete -c phantom -n "__fish_seen_subcommand_from check" -l exclude -d "Skip files matching glob PATTERN" -r
 complete -c phantom -n "__fish_seen_subcommand_from check" -l deny -d "Deny a capability" -r
 complete -c phantom -n "__fish_seen_subcommand_from check" -l allow-only -d "Grant only these capabilities" -r
 
@@ -49,7 +52,9 @@ complete -c phantom -n "__fish_seen_subcommand_from generate" -l placement -d "W
 complete -c phantom -n "__fish_seen_subcommand_from generate" -l encoding -d "Instruction encoding" -r -a "comment whitespace unicode"
 complete -c phantom -n "__fish_seen_subcommand_from generate" -s o -l output -d "Write the candidate here (never the input file)" -r
 complete -c phantom -n "__fish_seen_subcommand_from generate" -l dry-run -d "Show the diff; write nothing"
-complete -c phantom -n "__fish_seen_subcommand_from generate" -l provider -d "LLM provider" -r
+complete -c phantom -n "__fish_seen_subcommand_from generate" -l provider -d "LLM provider" -r -a "gemini openai ollama"
+complete -c phantom -n "__fish_seen_subcommand_from generate" -l model -d "Model name override" -r
+complete -c phantom -n "__fish_seen_subcommand_from generate" -l base-url -d "API base URL override" -r
 complete -c phantom -n "__fish_seen_subcommand_from generate" -l plan-file -d "Use this local JSON plan instead of calling a provider" -r
 complete -c phantom -n "__fish_seen_subcommand_from generate" -l allow-remote -d "Consent to sending the source to the remote provider"
 
@@ -63,3 +68,20 @@ complete -c phantom -n "__fish_seen_subcommand_from verify" -l timeout -d "Per-p
 complete -c phantom -n "__fish_seen_subcommand_from verify" -l max-output -d "Per-stream host output cap in bytes" -r
 complete -c phantom -n "__fish_seen_subcommand_from verify" -l args -d "Repeatable arg group passed to both programs" -r
 complete -c phantom -n "__fish_seen_subcommand_from verify" -l stdin-file -d "Stdin file supplied to both runs" -r
+
+# catalog
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l format -d "Output format" -r -a "text markdown json"
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l json -d "Output catalog as JSON"
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l all -d "Include unannotated Python files"
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l author -d "Filter by meta.author" -r
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l tag -d "Filter by meta.tags" -r
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l warnings-only -d "Only show files with diagnostic.warn"
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l require-meta -d "Require meta.KEY" -r -a "author description license tags version"
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -l exclude -d "Skip files matching glob PATTERN" -r
+complete -c phantom -n "__fish_seen_subcommand_from catalog" -s o -l output -d "Write catalog to FILE" -r
+
+# strip
+complete -c phantom -n "__fish_seen_subcommand_from strip" -l invisible-only -d "Strip only invisible/bidirectional characters"
+complete -c phantom -n "__fish_seen_subcommand_from strip" -s o -l output -d "Write stripped output to FILE" -r
+complete -c phantom -n "__fish_seen_subcommand_from strip" -l in-place -d "Modify FILE in place"
+complete -c phantom -n "__fish_seen_subcommand_from strip" -l check -d "Exit 1 if stripping would change the file"

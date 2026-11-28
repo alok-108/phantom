@@ -25,6 +25,14 @@ from phantom.capabilities import (
     build_policy,
     parse_capability,
 )
+from phantom.catalog import (
+    VALID_META_KEYS,
+    build_catalog,
+    render_catalog_json,
+    render_catalog_markdown,
+    render_catalog_text,
+)
+from phantom.discovery import discover_python_files
 from phantom.generator import (
     ComparisonVerdict,
     GenerationRequest,
@@ -39,6 +47,7 @@ from phantom.generator.provider import (
     RetryingProvider,
     StaticProvider,
     get_provider,
+    provider_is_local,
     redact,
 )
 from phantom.generator.workflow import source_digest
@@ -47,6 +56,7 @@ from phantom.ir import EncodingMode, PhantomProgram, Severity, ValidationError
 from phantom.lines import split_physical_lines
 from phantom.parser import parse_file
 from phantom.runtime import PhantomRuntime
+from phantom.strip import strip_invisible, strip_phantom
 from phantom.validator import audit_source, check_policy, validate
 from phantom.version import __version__
 
@@ -189,10 +199,13 @@ def _check_json_hard_failure(filepath: str, message: str) -> dict[str, Any]:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    """Check and validate Phantom instructions in one or more files."""
-    filepaths = args.file
-    if isinstance(filepaths, str):
-        filepaths = [filepaths]
+    """Check and validate Phantom instructions in one or more files or directories."""
+    raw_paths = args.file
+    if isinstance(raw_paths, str):
+        raw_paths = [raw_paths]
+
+    exclude = tuple(getattr(args, "exclude", None) or ())
+    filepaths, missing_paths = discover_python_files(raw_paths, exclude=exclude)
 
     sources: dict[str, str] = {}
     all_diagnostics: list[Any] = []
@@ -204,6 +217,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     def _sort_key(diag: Any) -> tuple[str, int]:
         loc = diagnostics.finding_location(diag)
         return (loc.file, loc.line) if loc else ("", 0)
+
+    for missing in missing_paths:
+        print(f"Error: File not found: '{missing}'", file=sys.stderr)
+        hard_failure = 1
+        json_results.append(
+            _check_json_hard_failure(missing, f"File not found: '{missing}'")
+        )
 
     for filepath in filepaths:
         if not os.path.isfile(filepath):
@@ -264,6 +284,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(diagnostics.to_sarif_json(all_diagnostics))
         return 2 if error_count > 0 else hard_failure
 
+    colors_allowed = _colors_enabled(args)
     for diag in all_diagnostics:
         if (
             getattr(args, "quiet", False)
@@ -277,7 +298,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             if getattr(diag, "severity", None) == Severity.ERROR
             else sys.stdout
         )
-        print(diagnostics.render(diag, source_text), file=out)
+        use_color = colors_allowed and hasattr(out, "isatty") and out.isatty()
+        print(diagnostics.render(diag, source_text, color=use_color), file=out)
 
     if not getattr(args, "quiet", False) and (not hard_failure or all_diagnostics):
         print(diagnostics.summary(all_diagnostics))
@@ -599,14 +621,24 @@ def cmd_generate(args: argparse.Namespace, provider: LLMProvider | None = None) 
             print(f"Error: cannot read plan file: {exc}", file=sys.stderr)
             return 1
     if provider is None:
-        if not args.allow_remote and not _confirm_remote(args.provider):
+        base_url = getattr(args, "base_url", None)
+        model = getattr(args, "model", None)
+        is_local = provider_is_local(args.provider, base_url=base_url)
+        if not is_local and not args.allow_remote and not _confirm_remote(args.provider):
             print(
                 "Error: remote generation not authorized (pass --allow-remote to consent)",
                 file=sys.stderr,
             )
             return 1
         try:
-            provider = RetryingProvider(get_provider(args.provider))
+            provider_kwargs: dict[str, Any] = {}
+            if model is not None:
+                provider_kwargs["model"] = model
+            if base_url is not None:
+                provider_kwargs["base_url"] = base_url
+            provider = RetryingProvider(
+                get_provider(args.provider, **provider_kwargs)
+            )
         except ProviderError as exc:
             print(f"Error: {redact(str(exc))}", file=sys.stderr)
             return 1
@@ -837,6 +869,102 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return code
 
 
+def cmd_catalog(args: argparse.Namespace) -> int:
+    """Scan files or directories and generate a metadata/diagnostics catalog."""
+    raw_paths = getattr(args, "paths", None) or ["."]
+    exclude = tuple(getattr(args, "exclude", None) or ())
+    require_meta = tuple(getattr(args, "require_meta", None) or ())
+
+    report = build_catalog(
+        raw_paths,
+        exclude=exclude,
+        include_all=getattr(args, "all", False),
+        author=getattr(args, "author", None),
+        tag=getattr(args, "tag", None),
+        warnings_only=getattr(args, "warnings_only", False),
+        require_meta=require_meta,
+    )
+
+    for missing in report.missing_paths:
+        print(f"Error: File or directory not found: '{missing}'", file=sys.stderr)
+
+    fmt = "json" if getattr(args, "json", False) else getattr(args, "format", "text")
+    if fmt == "json":
+        rendered = render_catalog_json(report)
+    elif fmt == "markdown":
+        rendered = render_catalog_markdown(report)
+    else:
+        rendered = render_catalog_text(report)
+
+    output_path = getattr(args, "output", None)
+    if output_path:
+        try:
+            with open(output_path, "w", encoding="utf-8", newline="") as f:
+                f.write(rendered + "\n")
+        except OSError as exc:
+            print(f"Error: cannot write catalog to '{output_path}': {exc}", file=sys.stderr)
+            return 1
+    else:
+        print(rendered)
+
+    if report.missing_paths:
+        return 1
+    if report.policy_violations:
+        return 2
+    return 0
+
+
+def cmd_strip(args: argparse.Namespace) -> int:
+    """Strip Phantom instruction layers or hidden invisible Unicode characters."""
+    filepath = args.file
+    if not os.path.isfile(filepath):
+        print(f"Error: File not found: '{filepath}'", file=sys.stderr)
+        return 1
+
+    output_path = getattr(args, "output", None)
+    in_place = getattr(args, "in_place", False)
+    check_only = getattr(args, "check", False)
+
+    if output_path and in_place:
+        print("Error: --output and --in-place cannot be combined", file=sys.stderr)
+        return 1
+    if output_path and os.path.abspath(output_path) == os.path.abspath(filepath):
+        print("Error: --output must differ from the input file (use --in-place)", file=sys.stderr)
+        return 1
+
+    source = read_source(filepath)
+    if source is None:
+        return 1
+
+    invisible_only = getattr(args, "invisible_only", False)
+    result = strip_invisible(source) if invisible_only else strip_phantom(source)
+
+    if check_only:
+        if result.changed:
+            detail = (
+                f"{result.removed_chars} invisible character(s)"
+                if invisible_only
+                else f"{result.removed_lines} Phantom layer line(s)"
+            )
+            print(f"{filepath}: would strip {detail}", file=sys.stderr)
+            return 1
+        return 0
+
+    if in_place:
+        if result.changed:
+            with open(filepath, "w", encoding="utf-8", newline="") as f:
+                f.write(result.source)
+        return 0
+
+    if output_path:
+        with open(output_path, "w", encoding="utf-8", newline="") as f:
+            f.write(result.source)
+        return 0
+
+    sys.stdout.write(result.source)
+    return 0
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Main Parser & Entry Point
 # ──────────────────────────────────────────────────────────────────────
@@ -865,9 +993,9 @@ def create_parser() -> argparse.ArgumentParser:
 
     # check
     check_p = subparsers.add_parser(
-        "check", help="Check and validate Phantom instructions in one or more files"
+        "check", help="Check and validate Phantom instructions in files or directories"
     )
-    check_p.add_argument("file", nargs="+", help="Source file(s) to check")
+    check_p.add_argument("file", nargs="+", help="Source file(s) or directory(ies) to check")
     check_p.add_argument("-q", "--quiet", action="store_true", help="Suppress non-error output")
     check_p.add_argument(
         "--strict",
@@ -879,6 +1007,12 @@ def create_parser() -> argparse.ArgumentParser:
     )
     check_p.add_argument(
         "--json", action="store_true", help="Output validation findings as JSON"
+    )
+    check_p.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATTERN",
+        help="Skip files or directories matching glob PATTERN (repeatable)",
     )
     _add_policy_args(check_p)
 
@@ -953,7 +1087,21 @@ def create_parser() -> argparse.ArgumentParser:
     )
     gen_p.add_argument("--output", "-o", help="Write the candidate here (never the input file)")
     gen_p.add_argument("--dry-run", action="store_true", help="Show the diff; write nothing")
-    gen_p.add_argument("--provider", default="gemini", help="LLM provider (default: gemini)")
+    gen_p.add_argument(
+        "--provider",
+        default="gemini",
+        help="LLM provider: gemini, openai, or ollama (default: gemini)",
+    )
+    gen_p.add_argument(
+        "--model",
+        default=None,
+        help="Model name override for the selected provider",
+    )
+    gen_p.add_argument(
+        "--base-url",
+        default=None,
+        help="API base URL override for openai/ollama providers",
+    )
     gen_p.add_argument(
         "--plan-file",
         help="Use this local JSON plan instead of calling a provider (offline; nothing is sent)",
@@ -1019,6 +1167,96 @@ def create_parser() -> argparse.ArgumentParser:
         "and a case with no stdin file gets an empty stdin)",
     )
 
+    # catalog
+    catalog_p = subparsers.add_parser(
+        "catalog",
+        help="Build a project-wide metadata, ownership, and diagnostic catalog",
+    )
+    catalog_p.add_argument(
+        "paths",
+        nargs="*",
+        default=["."],
+        help="Files or directories to scan (default: current directory)",
+    )
+    catalog_p.add_argument(
+        "--format",
+        choices=("text", "markdown", "json"),
+        default="text",
+        help="Output format (default: text)",
+    )
+    catalog_p.add_argument(
+        "--json",
+        action="store_true",
+        help="Output catalog as JSON (shorthand for --format json)",
+    )
+    catalog_p.add_argument(
+        "--all",
+        action="store_true",
+        help="Include Python files with no Phantom annotations",
+    )
+    catalog_p.add_argument(
+        "--author",
+        default=None,
+        help="Filter entries whose meta.author matches substring (case-insensitive)",
+    )
+    catalog_p.add_argument(
+        "--tag",
+        default=None,
+        help="Filter entries containing TAG in meta.tags",
+    )
+    catalog_p.add_argument(
+        "--warnings-only",
+        action="store_true",
+        help="Only show files with diagnostic.warn instructions",
+    )
+    catalog_p.add_argument(
+        "--require-meta",
+        action="append",
+        choices=sorted(VALID_META_KEYS),
+        metavar="KEY",
+        help="Exit 2 if any scanned file is missing meta.KEY (repeatable)",
+    )
+    catalog_p.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATTERN",
+        help="Skip files or directories matching glob PATTERN (repeatable)",
+    )
+    catalog_p.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="Write the catalog report to FILE instead of stdout",
+    )
+
+    # strip
+    strip_p = subparsers.add_parser(
+        "strip",
+        help="Strip Phantom instruction layers or invisible Unicode characters",
+    )
+    strip_p.add_argument("file", help="Source file to strip")
+    strip_p.add_argument(
+        "--invisible-only",
+        action="store_true",
+        help="Strip only zero-width, bidi, and default-ignorable characters",
+    )
+    strip_p.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="Write stripped output to FILE instead of stdout",
+    )
+    strip_p.add_argument(
+        "--in-place",
+        action="store_true",
+        help="Modify FILE in place",
+    )
+    strip_p.add_argument(
+        "--check",
+        action="store_true",
+        help="Exit 1 if stripping would change the file, 0 if already clean",
+    )
+
     return parser
 
 
@@ -1063,6 +1301,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_diff(args)
     elif args.command == "verify":
         return cmd_verify(args)
+    elif args.command == "catalog":
+        return cmd_catalog(args)
+    elif args.command == "strip":
+        return cmd_strip(args)
     else:
         parser.print_help()
         return 0

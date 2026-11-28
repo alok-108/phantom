@@ -14,23 +14,25 @@
 # Flags each subcommand accepts. The completion below reads the one that
 # matches the subcommand on the command line, so `phantom run --<TAB>` never
 # offers a flag that belongs to generate.
-set _phantom_subcommands = (check inspect run generate diff verify)
+set _phantom_subcommands = (check inspect run generate diff verify catalog strip)
 set _phantom_global_flags = (-h --help --version -V --no-color)
-set _phantom_check_flags = (-h --help -q --quiet --strict --format --deny --allow-only --json)
+set _phantom_check_flags = (-h --help -q --quiet --strict --format --deny --allow-only --json --exclude)
 set _phantom_inspect_flags = (-h --help --json --strict --deny --allow-only)
 set _phantom_run_flags = (-h --help -q --quiet --timeout --max-output --deny --allow-only --handlers-from --allow-handler)
-set _phantom_generate_flags = (-h --help --stdin --intent --placement --encoding --output -o --dry-run --provider --plan-file --allow-remote)
+set _phantom_generate_flags = (-h --help --stdin --intent --placement --encoding --output -o --dry-run --provider --model --base-url --plan-file --allow-remote)
 set _phantom_diff_flags = (-h --help --host-only --exit-code --no-color)
 set _phantom_verify_flags = (-h --help --timeout --max-output --args --stdin-file)
+set _phantom_catalog_flags = (-h --help --format --json --all --author --tag --warnings-only --require-meta --exclude --output -o)
+set _phantom_strip_flags = (-h --help --invisible-only --output -o --in-place --check)
 set _phantom_capabilities = (cap.stdio cap.events cap.diagnostics cap.counters cap.metadata)
 
 # Rules are tried in order and the first match wins: flag values first, then
 # the subcommand slot, then flags scoped to the subcommand, then filenames.
 complete phantom \
-    'n/--format/(text sarif)/' \
+    'n/--format/(text sarif markdown json)/' \
     'n/--encoding/(comment whitespace unicode)/' \
     'n/--placement/(beginning end main-guard line: near:)/' \
-    'n/--provider/(gemini)/' \
+    'n/--provider/(gemini openai ollama)/' \
     'n/--deny/$_phantom_capabilities/' \
     'n/--allow-only/$_phantom_capabilities/' \
     'n/--handlers-from/d/' \
@@ -40,5 +42,5 @@ complete phantom \
     'n/--stdin-file/f/' \
     'p/1/`echo $_phantom_subcommands $_phantom_global_flags`/' \
     'n/--no-color/$_phantom_subcommands/' \
-    'C/-/`if ("$COMMAND_LINE" =~ "* check *") echo $_phantom_check_flags; if ("$COMMAND_LINE" =~ "* inspect *") echo $_phantom_inspect_flags; if ("$COMMAND_LINE" =~ "* run *") echo $_phantom_run_flags; if ("$COMMAND_LINE" =~ "* generate *") echo $_phantom_generate_flags; if ("$COMMAND_LINE" =~ "* diff *") echo $_phantom_diff_flags; if ("$COMMAND_LINE" =~ "* verify *") echo $_phantom_verify_flags`/' \
+    'C/-/`if ("$COMMAND_LINE" =~ "* check *") echo $_phantom_check_flags; if ("$COMMAND_LINE" =~ "* inspect *") echo $_phantom_inspect_flags; if ("$COMMAND_LINE" =~ "* run *") echo $_phantom_run_flags; if ("$COMMAND_LINE" =~ "* generate *") echo $_phantom_generate_flags; if ("$COMMAND_LINE" =~ "* diff *") echo $_phantom_diff_flags; if ("$COMMAND_LINE" =~ "* verify *") echo $_phantom_verify_flags; if ("$COMMAND_LINE" =~ "* catalog *") echo $_phantom_catalog_flags; if ("$COMMAND_LINE" =~ "* strip *") echo $_phantom_strip_flags`/' \
     'p/*/f/'

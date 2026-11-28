@@ -10,6 +10,11 @@ All notable changes to Phantom are documented here. The format follows [Keep a C
 - `phantom check --strict` (and zero-width decoding) now covers the rest of the Unicode `Default_Ignorable_Code_Point` set that renders as nothing: Mongolian free variation selectors U+180B–U+180D and U+180F, U+2065, Hangul fillers U+3164 and U+FFA0, variation selectors U+FE00–U+FE0F, U+FFF0–U+FFF8, U+1BCA0–U+1BCA3, U+1D173–U+1D17A, and the tag-character block U+E0000–U+E0FFF (which includes variation selectors U+E0100–U+E01EF). Note that `--strict` therefore also reports the U+FE0F after some emoji (#2).
 
 ### Added
+- Recursive directory scanning and `--exclude GLOB` support in `phantom check` (e.g. `phantom check --strict .`), plus automatic ANSI color output on interactive terminals (respecting `--no-color` and `NO_COLOR`).
+- `phantom catalog` command (`src/phantom/catalog.py`) to scan repositories, bind Phantom annotations to host Python AST symbols (module/class/function), filter by `--author`/`--tag`/`--warnings-only`, enforce `--require-meta` CI policies, and export text, Markdown, or JSON reports.
+- `phantom strip` command (`src/phantom/strip.py`) to safely remove Phantom layers (AST-verified) or sanitize hidden zero-width, bidirectional, and default-ignorable Unicode characters (`--invisible-only`, `--check`, `-o`, `--in-place`).
+- Zero-dependency `OpenAICompatibleProvider` (`--provider openai` and local `--provider ollama`, plus `--model` and `--base-url` flags) using Python's standard library.
+- Top-level Python library API exports in `phantom` (`parse`, `parse_file`, `validate`, `audit_source`, `build_catalog`, `discover_python_files`, `strip_phantom`, `strip_invisible`, `PhantomRuntime`).
 - Hygiene test ensuring every editor syntax definition in `scripts/syntax/` is documented in `docs/INSTALLATION.md` (#307).
 - tcsh tab completion script (`scripts/completions/phantom.tcsh`) for subcommands, flags scoped to each subcommand, and flag values (#277).
 - Vietnamese Quickstart translation (`docs/vi/QUICKSTART.md`) (#298).

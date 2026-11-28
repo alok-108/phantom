@@ -10,7 +10,7 @@
 from xonsh.completers.completer import add_one_completer
 from xonsh.completers.tools import contextual_command_completer
 
-_PHANTOM_SUBCOMMANDS = ("check", "inspect", "run", "generate", "diff", "verify")
+_PHANTOM_SUBCOMMANDS = ("check", "inspect", "run", "generate", "diff", "verify", "catalog", "strip")
 _PHANTOM_GLOBAL_FLAGS = ("-h", "--help", "--version", "-V", "--no-color")
 _PHANTOM_CAPABILITIES = (
     "cap.stdio",
@@ -21,7 +21,7 @@ _PHANTOM_CAPABILITIES = (
 )
 
 _PHANTOM_FLAGS = {
-    "check": ("-h", "--help", "-q", "--quiet", "--strict", "--format", "--json", "--deny", "--allow-only"),
+    "check": ("-h", "--help", "-q", "--quiet", "--strict", "--format", "--json", "--exclude", "--deny", "--allow-only"),
     "inspect": ("-h", "--help", "--json", "--strict", "--deny", "--allow-only"),
     "run": (
         "-h", "--help", "-q", "--quiet", "--timeout", "--max-output",
@@ -29,17 +29,22 @@ _PHANTOM_FLAGS = {
     ),
     "generate": (
         "-h", "--help", "--stdin", "--intent", "--placement", "--encoding", "--output", "-o",
-        "--dry-run", "--provider", "--plan-file", "--allow-remote",
+        "--dry-run", "--provider", "--model", "--base-url", "--plan-file", "--allow-remote",
     ),
     "diff": ("-h", "--help", "--host-only", "--exit-code", "--no-color"),
     "verify": ("-h", "--help", "--timeout", "--max-output", "--args", "--stdin-file"),
+    "catalog": (
+        "-h", "--help", "--format", "--json", "--all", "--author", "--tag",
+        "--warnings-only", "--require-meta", "--exclude", "--output", "-o",
+    ),
+    "strip": ("-h", "--help", "--invisible-only", "--output", "-o", "--in-place", "--check"),
 }
 
 _PHANTOM_VALUES = {
-    "--format": ("text", "sarif"),
+    "--format": ("text", "sarif", "markdown", "json"),
     "--encoding": ("comment", "whitespace", "unicode"),
     "--placement": ("beginning", "end", "line:1", "main-guard"),
-    "--provider": ("gemini",),
+    "--provider": ("gemini", "openai", "ollama"),
     "--deny": _PHANTOM_CAPABILITIES,
     "--allow-only": _PHANTOM_CAPABILITIES,
 }

@@ -12,7 +12,15 @@ from phantom.generator.models import (
     TransformationPlan,
     VerificationCase,
 )
-from phantom.generator.provider import GeminiProvider, LLMProvider, ProviderError, StaticProvider
+from phantom.generator.provider import (
+    GeminiProvider,
+    LLMProvider,
+    OpenAICompatibleProvider,
+    ProviderError,
+    StaticProvider,
+    get_provider,
+    provider_is_local,
+)
 from phantom.generator.workflow import generate
 
 __all__ = [
@@ -24,6 +32,7 @@ __all__ = [
     "GenerationRequest",
     "GenerationResult",
     "LLMProvider",
+    "OpenAICompatibleProvider",
     "PlannedInstruction",
     "ProviderError",
     "StaticProvider",
@@ -31,5 +40,7 @@ __all__ = [
     "VerificationCase",
     "compare_behavior",
     "generate",
+    "get_provider",
     "host_ast_equal",
+    "provider_is_local",
 ]
