@@ -10,14 +10,26 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from phantom.discovery import discover_python_files
+from phantom.discovery import (
+    POLYGLOT_EXTENSIONS,
+    PYTHON_EXTENSIONS,
+    discover_source_files,
+)
 from phantom.ir import InstructionType
 from phantom.lines import split_physical_lines
 from phantom.parser import parse
+
+_POLYGLOT_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("function", re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_]\w*)\b")),
+    ("function", re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)\b")),
+    ("function", re.compile(r"^\s*func\s+(?:\([^)]*\)\s+)?([A-Za-z_]\w*)\b")),
+    ("class", re.compile(r"^\s*(?:export\s+)?(?:public\s+|private\s+|abstract\s+)?(?:class|struct|interface|enum|trait)\s+([A-Za-z_]\w*)\b")),
+)
 
 _META_KEYS: dict[InstructionType, str] = {
     InstructionType.META_AUTHOR: "author",
@@ -55,6 +67,7 @@ class FileCatalogEntry:
     instructions: list[dict[str, Any]] = field(default_factory=list)
     parse_errors: int = 0
     missing_required_meta: list[str] = field(default_factory=list)
+    stale_findings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -69,6 +82,7 @@ class FileCatalogEntry:
             "instructions": self.instructions,
             "parse_errors": self.parse_errors,
             "missing_required_meta": self.missing_required_meta,
+            "stale_findings": self.stale_findings,
         }
 
 
@@ -83,6 +97,7 @@ class CatalogReport:
     entries: list[FileCatalogEntry] = field(default_factory=list)
     missing_paths: list[str] = field(default_factory=list)
     policy_violations: list[dict[str, Any]] = field(default_factory=list)
+    stale_findings: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -93,9 +108,11 @@ class CatalogReport:
                 "total_instructions": self.total_instructions,
                 "total_warnings": self.total_warnings,
                 "policy_violation_count": len(self.policy_violations),
+                "stale_finding_count": len(self.stale_findings),
             },
             "files": [entry.to_dict() for entry in self.entries],
             "policy_violations": self.policy_violations,
+            "stale_findings": self.stale_findings,
             "missing_paths": self.missing_paths,
         }
 
@@ -127,10 +144,28 @@ def _index_ast_symbols(source: str) -> list[SymbolRange]:
     return symbols
 
 
+def _index_polyglot_symbols(source: str) -> list[SymbolRange]:
+    """Lightweight regex symbol extractor for JS/TS/Go/Rust/C/C++/Java files."""
+    symbols: list[SymbolRange] = []
+    for lineno, line in enumerate(split_physical_lines(source), start=1):
+        for kind, pattern in _POLYGLOT_SYMBOL_PATTERNS:
+            m = pattern.match(line)
+            if m:
+                symbols.append(SymbolRange(name=m.group(1), kind=kind, start_line=lineno, end_line=lineno))
+                break
+    return symbols
+
+
+def _index_symbols_for_file(source: str, filepath: str) -> list[SymbolRange]:
+    if filepath.lower().endswith((".py", ".pyi", ".pyw")):
+        return _index_ast_symbols(source)
+    return _index_polyglot_symbols(source)
+
+
 def _is_annotation_bridge_line(raw: str) -> bool:
     """True if *raw* can sit between a Phantom annotation and its target def/class."""
     stripped = raw.strip()
-    return stripped == "" or stripped.startswith("#")
+    return stripped == "" or stripped.startswith("#") or stripped.startswith("//")
 
 
 def _bind_line_to_symbol(line: int, lines: list[str], symbols: list[SymbolRange]) -> str:
@@ -174,13 +209,17 @@ def build_catalog(
     tag: str | None = None,
     warnings_only: bool = False,
     require_meta: Sequence[str] = (),
+    polyglot: bool = False,
+    check_stale: bool = False,
 ) -> CatalogReport:
     """Scan *paths* and construct a ``CatalogReport``."""
-    files, missing = discover_python_files(paths, exclude=exclude)
+    extensions = POLYGLOT_EXTENSIONS if polyglot else PYTHON_EXTENSIONS
+    files, missing = discover_source_files(paths, extensions=extensions, exclude=exclude)
     req_keys = [k.strip().lower() for k in require_meta if k.strip()]
 
     entries: list[FileCatalogEntry] = []
     policy_violations: list[dict[str, Any]] = []
+    all_stale: list[dict[str, Any]] = []
     annotated_files = 0
     total_instructions = 0
     total_warnings = 0
@@ -195,7 +234,7 @@ def build_catalog(
 
         program = parse(source, filepath)
         lines = split_physical_lines(source)
-        symbols = _index_ast_symbols(source)
+        symbols = _index_symbols_for_file(source, filepath)
 
         metadata: dict[str, str] = {}
         tags: list[str] = []
@@ -204,6 +243,10 @@ def build_catalog(
         events: list[dict[str, Any]] = []
         instructions_list: list[dict[str, Any]] = []
         encodings_set: set[str] = set()
+        created_counters: set[str] = set()
+        used_counters: set[str] = set()
+        declared_events: set[str] = set()
+        handled_events: set[str] = set()
 
         for inst in program.instructions:
             enc = inst.source.encoding.value
@@ -245,29 +288,41 @@ def build_catalog(
                 )
                 total_warnings += 1
             elif inst.type == InstructionType.COUNTER_CREATE:
+                cname = inst.get_string_arg(0) or ""
+                created_counters.add(cname)
                 counters.append(
                     {
-                        "name": inst.get_string_arg(0) or "",
+                        "name": cname,
                         "limit": inst.get_int_arg(1),
                         "line": inst.source.line,
                         "symbol": symbol,
                     }
                 )
+            elif inst.type in (
+                InstructionType.COUNTER_INCREMENT,
+                InstructionType.COUNTER_DECREMENT,
+                InstructionType.COUNTER_RESET,
+            ):
+                used_counters.add(inst.get_string_arg(0) or "")
             elif inst.type == InstructionType.EVENT_DECLARE:
+                ename = inst.get_string_arg(0) or ""
+                declared_events.add(ename)
                 events.append(
                     {
                         "kind": "declare",
-                        "name": inst.get_string_arg(0) or "",
+                        "name": ename,
                         "handler": None,
                         "line": inst.source.line,
                         "symbol": symbol,
                     }
                 )
             elif inst.type == InstructionType.EVENT_ON:
+                ename = inst.get_string_arg(0) or ""
+                handled_events.add(ename)
                 events.append(
                     {
                         "kind": "on",
-                        "name": inst.get_string_arg(0) or "",
+                        "name": ename,
                         "handler": inst.get_string_arg(1) or "",
                         "line": inst.source.line,
                         "symbol": symbol,
@@ -278,11 +333,23 @@ def build_catalog(
             annotated_files += 1
             total_instructions += program.instruction_count
 
+        norm_path = filepath.replace("\\", "/")
+        file_stale: list[str] = []
+        if check_stale and program.instruction_count > 0:
+            for unused_c in sorted(created_counters - used_counters):
+                file_stale.append(f"counter '{unused_c}' is created but never incremented/decremented/reset")
+            for unused_e in sorted(declared_events - handled_events):
+                file_stale.append(f"event '{unused_e}' is declared but has no event.on handler")
+            if program.errors:
+                file_stale.append(f"{len(program.errors)} parse error(s) in Phantom layer")
+            for msg in file_stale:
+                all_stale.append({"file": norm_path, "message": msg})
+
         missing_meta = [k for k in req_keys if not metadata.get(k)]
         if missing_meta and (include_all or program.instruction_count > 0 or req_keys):
             policy_violations.append(
                 {
-                    "file": filepath.replace("\\", "/"),
+                    "file": norm_path,
                     "missing": missing_meta,
                 }
             )
@@ -299,7 +366,7 @@ def build_catalog(
 
         entries.append(
             FileCatalogEntry(
-                file=filepath.replace("\\", "/"),
+                file=norm_path,
                 instruction_count=program.instruction_count,
                 encodings=sorted(encodings_set),
                 metadata=metadata,
@@ -310,6 +377,7 @@ def build_catalog(
                 instructions=instructions_list,
                 parse_errors=len(program.errors),
                 missing_required_meta=missing_meta,
+                stale_findings=file_stale,
             )
         )
 
@@ -321,6 +389,7 @@ def build_catalog(
         entries=entries,
         missing_paths=missing,
         policy_violations=policy_violations,
+        stale_findings=all_stale,
     )
 
 
@@ -355,10 +424,15 @@ def render_catalog_text(report: CatalogReport) -> str:
                 out.append(f"  [{sev}] line {diag['line']} ({diag['symbol']}): {diag['message']}")
             if entry.missing_required_meta:
                 out.append(f"  [POLICY] missing required metadata: {', '.join(entry.missing_required_meta)}")
+            for stale in entry.stale_findings:
+                out.append(f"  [STALE] {stale}")
 
     if report.policy_violations:
         out.append("")
         out.append(f"Policy violations: {len(report.policy_violations)} file(s) missing required metadata.")
+    if report.stale_findings:
+        out.append("")
+        out.append(f"Stale annotations: {len(report.stale_findings)} finding(s).")
     return "\n".join(out)
 
 
@@ -421,3 +495,36 @@ def render_catalog_markdown(report: CatalogReport) -> str:
 def render_catalog_json(report: CatalogReport, indent: int = 2) -> str:
     """Render the catalog report as JSON."""
     return json.dumps(report.to_dict(), indent=indent)
+
+
+def _format_codeowners_handle(author: str) -> str:
+    """Convert a ``meta.author`` value into a valid GitHub CODEOWNERS token."""
+    raw = author.strip()
+    if raw.startswith("@") or ("@" in raw and " " not in raw):
+        return raw
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw).strip("-").lower()
+    return f"@{slug}" if slug else "@unknown"
+
+
+def render_catalog_codeowners(report: CatalogReport) -> str:
+    """Render a GitHub-compatible CODEOWNERS file derived from ``meta.author``."""
+    lines = [
+        "# Auto-generated by `phantom catalog --format codeowners`.",
+        "# Source of truth: `meta.author(...)` annotations inside source files.",
+        "",
+    ]
+    rows = 0
+    for entry in report.entries:
+        author = entry.metadata.get("author", "").strip()
+        if not author:
+            continue
+        # Support comma-separated owners in meta.author (e.g. "@alice, @payments-team")
+        owners = " ".join(
+            _format_codeowners_handle(part) for part in author.split(",") if part.strip()
+        )
+        path = entry.file.lstrip("./")
+        lines.append(f"/{path} {owners}")
+        rows += 1
+    if rows == 0:
+        lines.append("# (no files with meta.author annotations found)")
+    return "\n".join(lines)

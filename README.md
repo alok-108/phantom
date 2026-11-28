@@ -27,12 +27,15 @@
 
 Phantom solves three practical problems in Python repositories without adding a single runtime dependency or modifying your code's AST:
 
-1. **Zero-dependency Hidden-Unicode & Trojan Source Scanner (`phantom check --strict .`)**
-   Recursively scans any Python repository for bidirectional overrides (CVE-2021-42574), zero-width smuggling, Hangul fillers, variation selectors, and Unicode tag-block LLM prompt injections (`U+E0000–U+E0FFF`). Exports **JSON** and **SARIF 2.1.0** for GitHub Code Scanning, and strips hidden characters safely with `phantom strip --invisible-only`.
-2. **Zero-Import Ownership, Provenance & Audit Catalog (`phantom catalog .`)**
-   Annotate modules, classes, or functions with `meta.author`, `meta.license`, `meta.version`, `meta.tags`, `meta.description`, and `diagnostic.warn` in plain `#:` comments — no imports, no decorators, zero runtime overhead. Aggregate your whole repo into Markdown (`--format markdown -o CATALOG.md`) or JSON, bind annotations to Python AST symbols, and enforce compliance in CI with `--require-meta author --require-meta license`.
-3. **AST-Verified Dual-Layer Instrumentation & Local/Cloud AI Generation (`phantom generate`)**
-   Keep operational scaffolding (lifecycle hooks, bounded counters, diagnostics) in a typed, capability-gated second layer. Generate annotations safely via **local Ollama** (private, offline, zero dependencies), **OpenAI / OpenRouter / Groq / vLLM**, or **Gemini** — insert-only, AST-checked, and never rewriting your host code.
+1. **Zero-dependency Polyglot Security Scanner (`phantom check --strict --homoglyphs --polyglot .`)**
+   Recursively scans Python, JS/TS, Go, Rust, C/C++, Java, YAML, and Markdown repos for Trojan Source bidirectional overrides (CVE-2021-42574), zero-width smuggling, Unicode tag-block LLM prompt injections (`U+E0000–U+E0FFF`), and mixed-script Cyrillic/Greek **homoglyph spoofing**. Exports **JSON** and **SARIF 2.1.0**, and strips hidden characters safely with `phantom strip --invisible-only`.
+2. **Zero-Import Ownership, Provenance, Stale Check & CODEOWNERS Sync (`phantom catalog .`)**
+   Annotate modules, classes, or functions with `#:` (Python/Shell/YAML) or `//:` (JS/TS/Go/Rust/C/C++/Java) comments (`meta.author`, `meta.license`, `meta.version`, `meta.tags`, `meta.description`, `diagnostic.warn`) — no imports, no decorators. Export Markdown (`CATALOG.md`), JSON, or **auto-synced `.github/CODEOWNERS`** (`--format codeowners`), enforce CI policies (`--require-meta`), and detect unused/stale annotations (`--check-stale`).
+3. **Live Function Tracing, Hardened Sandbox & AST-Safe AI Generation (`run --live` / `--sandbox` / `generate`)**
+   - `phantom run --live app.py` (or `with phantom.trace_session(...):` inside `pytest`) tracks live per-function call counts, timing (ms), and function-bound counters/events with zero host imports.
+   - `phantom run --sandbox` / `phantom verify --sandbox` isolates subprocesses with `python -I`, scrubbed environment variables (no leaked API keys), temp `cwd`, and POSIX CPU/memory limits.
+   - `phantom generate` supports **local Ollama** (free, offline, zero dependencies), **OpenAI / OpenRouter / Groq / vLLM**, and **Gemini** — insert-only and AST-verified.
+   - `phantom convert --to comment` migrates fragile whitespace/zero-width blocks into Black/Ruff formatter-safe comments; `phantom init` scaffolds CI + pre-commit in one command.
 
 - **Your code stays untouched.** `python app.py` runs it identically; `phantom strip` cleanly extracts pure Python.
 - **Zero core dependencies.** Pure Python standard library (`>=3.10`), including HTTP support for OpenAI-compatible and Ollama endpoints.
@@ -122,14 +125,16 @@ Walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 | Command | Purpose | Executes your code? |
 | :--- | :--- | :--- |
-| `phantom check PATH... [--strict] [--json] [--format sarif] [--exclude GLOB] [--deny CAP]` | Recursively validate files or directories and audit hidden Unicode; exit 2 on errors | No |
-| `phantom catalog [PATH...] [--format text\|markdown\|json] [--author S] [--tag T] [--require-meta KEY] [-o FILE]` | Build an AST-bound repository metadata, ownership, and diagnostic catalog (exit 2 on missing required metadata) | No |
+| `phantom check PATH... [--strict] [--homoglyphs] [--polyglot] [--json] [--format sarif] [--exclude GLOB]` | Recursively validate files/dirs, audit hidden Unicode & homoglyphs; exit 2 on errors | No |
+| `phantom catalog [PATH...] [--format text\|markdown\|json\|codeowners] [--polyglot] [--check-stale] [--require-meta KEY] [-o FILE]` | Build an AST/symbol-bound ownership & diagnostic catalog, sync `CODEOWNERS`, or flag stale annotations | No |
 | `phantom strip FILE [--invisible-only] [--check] [-o FILE \| --in-place]` | Remove Phantom layers (AST-verified) or sanitize invisible/bidi Unicode characters | No |
+| `phantom convert FILE [--to comment\|whitespace\|unicode] [-o FILE \| --in-place]` | Migrate fragile whitespace/zero-width blocks to formatter-safe `#:` comments (or vice versa) | No |
+| `phantom init [--dir DIR] [--ci] [--pre-commit] [--force]` | Scaffold `.github/workflows/phantom.yml` and `.pre-commit-config.yaml` in one command | No |
 | `phantom inspect FILE [--json] [--strict] [--deny CAP] [--allow-only CAP]` | Show recognised instructions, locations, capabilities, and parse errors | No |
-| `phantom run FILE [--timeout SEC] [--max-output BYTES] [--deny CAP] [--handlers-from DIR] [-- ARGS]` | Validate, apply instructions, and run the host; exits with the host's status | **Yes** |
+| `phantom run FILE [--live] [--sandbox] [--timeout SEC] [--max-output BYTES] [--deny CAP] [-- ARGS]` | Run with live function tracing (`--live`) or hardened subprocess isolation (`--sandbox`) | **Yes** |
 | `phantom generate FILE --intent TEXT [--provider gemini\|openai\|ollama] [--model M] [--base-url URL] [--allow-remote]` | Propose an AST-verified candidate with Phantom instructions | No (local Ollama stays offline; remote providers require consent) |
 | `phantom diff ORIGINAL CANDIDATE [--host-only] [--exit-code]` | Unified diff; opt in to exit 1 on differences, 2 on errors | No |
-| `phantom verify ORIGINAL CANDIDATE [--args ...] [--stdin-file FILE]` | Run both and compare stdout/stderr/exit code across test cases | **Yes** (both) |
+| `phantom verify ORIGINAL CANDIDATE [--sandbox] [--args ...] [--stdin-file FILE]` | Run both and compare stdout/stderr/exit code across test cases | **Yes** (both) |
 
 `python -m phantom …` is equivalent to `phantom …`.
 
@@ -174,10 +179,10 @@ See [SECURITY.md](SECURITY.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Current limitations
 
-- Python hosts only; instructions cannot hook into host control flow.
-- Custom events can be declared but not fired from host code.
-- Whitespace and zero-width encodings are fragile under formatters and normalisation.
-- `verify` compares one run; it is not a proof of equivalence.
+- Runtime execution (`phantom run` / `verify`) is Python-only; static checking, homoglyph auditing, hidden-Unicode stripping, and `catalog` work across 20+ languages (`--polyglot`, supporting both `#:` and `//:` comments).
+- `--sandbox` provides OS-level environment/path/resource hardening (`python -I`, scrubbed env, temp `cwd`, POSIX `rlimit`), not a kernel/VM container boundary (like Docker/gVisor).
+- Whitespace and zero-width encodings are fragile under formatters — use `phantom convert --to comment` for formatter-safe annotations.
+- `verify` compares tested runs; it is not a mathematical proof of equivalence.
 - CI has passed on Python 3.10–3.13 on Ubuntu and Windows; macOS is untested.
 - **Phantom C** (a dual-layer model for compiled languages and a study of observer visibility) is a long-term **research vision**, not implemented: [docs/research/PHANTOM_C.md](docs/research/PHANTOM_C.md). Status of every feature: [docs/RESEARCH_STATUS.md](docs/RESEARCH_STATUS.md).
 

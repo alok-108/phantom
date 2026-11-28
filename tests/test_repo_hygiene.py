@@ -76,11 +76,13 @@ EXPECTED_COMPLETION_SUBCOMMANDS = (
     "verify",
     "catalog",
     "strip",
+    "convert",
+    "init",
 )
 EXPECTED_COMPLETION_FLAGS = {
-    "check": ("strict", "format", "json", "exclude", "deny", "allow-only"),
+    "check": ("strict", "format", "json", "exclude", "polyglot", "homoglyphs", "deny", "allow-only"),
     "inspect": ("json", "strict", "deny", "allow-only"),
-    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler"),
+    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler", "live", "sandbox"),
     "generate": (
         "stdin",
         "intent",
@@ -95,9 +97,23 @@ EXPECTED_COMPLETION_FLAGS = {
         "allow-remote",
     ),
     "diff": ("host-only", "no-color"),
-    "verify": ("timeout", "max-output", "args", "stdin-file"),
-    "catalog": ("format", "json", "all", "author", "tag", "warnings-only", "require-meta", "exclude", "output"),
+    "verify": ("timeout", "max-output", "args", "stdin-file", "sandbox"),
+    "catalog": (
+        "format",
+        "json",
+        "all",
+        "polyglot",
+        "check-stale",
+        "author",
+        "tag",
+        "warnings-only",
+        "require-meta",
+        "exclude",
+        "output",
+    ),
     "strip": ("invisible-only", "output", "in-place", "check"),
+    "convert": ("to", "output", "in-place"),
+    "init": ("dir", "ci", "pre-commit", "force"),
 }
 EXPECTED_COMPLETION_VALUES = ("sarif", "whitespace", "unicode")
 
@@ -125,14 +141,16 @@ def test_shell_completion_scripts_cover_cli():
 
 
 FISH_COMPLETION = ROOT / "scripts" / "completions" / "phantom.fish"
-EXPECTED_FISH_SUBCOMMANDS = ("check", "inspect", "run", "generate", "diff", "verify", "catalog", "strip")
+EXPECTED_FISH_SUBCOMMANDS = ("check", "inspect", "run", "generate", "diff", "verify", "catalog", "strip", "convert", "init")
 # Flags the completion script must offer per subcommand (long form, no dashes).
 EXPECTED_FISH_FLAGS = {
-    "check": ("strict", "format", "json", "exclude", "deny", "allow-only"),
-    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler"),
-    "verify": ("timeout", "max-output", "args", "stdin-file"),
-    "catalog": ("format", "json", "require-meta", "exclude", "output"),
+    "check": ("strict", "format", "json", "exclude", "polyglot", "homoglyphs", "deny", "allow-only"),
+    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler", "live", "sandbox"),
+    "verify": ("timeout", "max-output", "args", "stdin-file", "sandbox"),
+    "catalog": ("format", "json", "polyglot", "check-stale", "require-meta", "exclude", "output"),
     "strip": ("invisible-only", "output", "in-place", "check"),
+    "convert": ("to", "output", "in-place"),
+    "init": ("dir", "ci", "pre-commit", "force"),
 }
 
 
@@ -301,14 +319,16 @@ def test_pre_commit_hooks_definition_is_valid():
 
 POWERSHELL_COMPLETION = ROOT / "scripts" / "completions" / "phantom.ps1"
 EXPECTED_POWERSHELL_FLAGS = {
-    "check": ("strict", "format", "json", "exclude", "deny", "allow-only"),
+    "check": ("strict", "format", "json", "exclude", "polyglot", "homoglyphs", "deny", "allow-only"),
     "inspect": ("json", "strict", "deny", "allow-only"),
-    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler"),
+    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler", "live", "sandbox"),
     "generate": ("stdin", "intent", "placement", "encoding", "output", "dry-run", "provider", "model", "base-url", "plan-file", "allow-remote"),
     "diff": ("host-only", "no-color"),
-    "verify": ("timeout", "max-output", "args", "stdin-file"),
-    "catalog": ("format", "json", "all", "author", "tag", "warnings-only", "require-meta", "exclude", "output"),
+    "verify": ("timeout", "max-output", "args", "stdin-file", "sandbox"),
+    "catalog": ("format", "json", "all", "polyglot", "check-stale", "author", "tag", "warnings-only", "require-meta", "exclude", "output"),
     "strip": ("invisible-only", "output", "in-place", "check"),
+    "convert": ("to", "output", "in-place"),
+    "init": ("dir", "ci", "pre-commit", "force"),
 }
 
 
@@ -327,14 +347,16 @@ def test_powershell_completion_script_covers_cli():
 
 NUSHELL_COMPLETION = ROOT / "scripts" / "completions" / "phantom.nu"
 EXPECTED_NUSHELL_FLAGS = {
-    "check": ("strict", "format", "json", "exclude", "deny", "allow-only"),
+    "check": ("strict", "format", "json", "exclude", "polyglot", "homoglyphs", "deny", "allow-only"),
     "inspect": ("json", "strict", "deny", "allow-only"),
-    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler"),
+    "run": ("timeout", "max-output", "deny", "allow-only", "handlers-from", "allow-handler", "live", "sandbox"),
     "generate": ("stdin", "intent", "placement", "encoding", "output", "dry-run", "provider", "model", "base-url", "plan-file", "allow-remote"),
     "diff": ("host-only", "phantom-only", "exit-code", "no-color"),
-    "verify": ("timeout", "max-output", "args", "stdin-file"),
-    "catalog": ("format", "json", "all", "author", "tag", "warnings-only", "require-meta", "exclude", "output"),
+    "verify": ("timeout", "max-output", "args", "stdin-file", "sandbox"),
+    "catalog": ("format", "json", "all", "polyglot", "check-stale", "author", "tag", "warnings-only", "require-meta", "exclude", "output"),
     "strip": ("invisible-only", "output", "in-place", "check"),
+    "convert": ("to", "output", "in-place"),
+    "init": ("dir", "ci", "pre-commit", "force"),
 }
 
 

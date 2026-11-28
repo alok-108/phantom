@@ -12,9 +12,12 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass
 
+from phantom.encoding import encode_instruction
 from phantom.generator.diff import strip_phantom_layer
 from phantom.grammar import ZW_PERMITTED_CODEPOINTS, ZW_REJECTED_CODEPOINTS
+from phantom.ir import EncodingMode
 from phantom.lines import split_physical_lines
+from phantom.parser import parse
 from phantom.validator import _BIDI_CONTROLS
 
 _ALL_INVISIBLE: frozenset[str] = (
@@ -73,4 +76,45 @@ def strip_invisible(source: str) -> StripResult:
         removed_lines=0,
         removed_chars=removed,
         ast_preserved=_ast_matches(source, cleaned),
+    )
+
+
+def convert_encoding(
+    source: str,
+    target_mode: EncodingMode = EncodingMode.COMMENT,
+    filename: str = "<string>",
+) -> StripResult:
+    """Decode all Phantom instructions in *source* and re-emit them in *target_mode*.
+
+    Useful for migrating fragile whitespace or zero-width blocks into
+    formatter-safe ``#:`` comments (``target_mode=EncodingMode.COMMENT``) while
+    preserving the host Python AST.
+    """
+    program = parse(source, filename)
+    if program.errors:
+        raise ValueError(f"Cannot convert '{filename}': {program.errors[0].message}")
+    if not program.instructions:
+        return StripResult(
+            source=source,
+            changed=False,
+            removed_lines=0,
+            removed_chars=0,
+            ast_preserved=_ast_matches(source, source),
+        )
+
+    host_only = strip_phantom_layer(source)
+    rendered_blocks = [encode_instruction(inst, target_mode) for inst in program.instructions]
+    layer_text = "\n".join(rendered_blocks) + "\n"
+
+    if host_only and not host_only.endswith("\n"):
+        converted = host_only + "\n" + layer_text
+    else:
+        converted = host_only + layer_text
+
+    return StripResult(
+        source=converted,
+        changed=converted != source,
+        removed_lines=0,
+        removed_chars=0,
+        ast_preserved=_ast_matches(source, converted),
     )

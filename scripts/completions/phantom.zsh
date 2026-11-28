@@ -22,6 +22,8 @@ _phantom() {
         'verify:Compare runtime behavior of two programs'
         'catalog:Build a project-wide metadata, ownership, and diagnostic catalog'
         'strip:Strip Phantom instruction layers or invisible Unicode characters'
+        'convert:Convert Phantom instructions to formatter-safe comment or other encodings'
+        'init:Scaffold GitHub Actions CI workflow and pre-commit config'
     )
 
     _arguments -C \
@@ -45,6 +47,8 @@ _phantom() {
                         '--format[output format]:format:(text sarif)' \
                         '--json[output validation findings as JSON]' \
                         '--exclude[skip files matching glob PATTERN]:pattern:' \
+                        '--polyglot[scan supported non-Python languages too]' \
+                        '--homoglyphs[detect mixed-script homoglyph spoofing]' \
                         '--deny[deny a capability]:capability:' \
                         '--allow-only[grant only these capabilities]:capability:' \
                         '1:file:_files'
@@ -69,6 +73,8 @@ _phantom() {
                         '--allow-only[grant only these capabilities]:capability:' \
                         '--handlers-from[only import event handlers from DIR]:directory:_files -/' \
                         '--allow-handler[also allow handlers matching PATTERN]:pattern:' \
+                        '--live[run in-process with live function tracing]' \
+                        '--sandbox[run host subprocess in hardened isolated mode]' \
                         '1:file:_files' \
                         '*:host args:'
                     ;;
@@ -107,6 +113,7 @@ _phantom() {
                         '--max-output[per-stream host output cap in bytes]:bytes:' \
                         '--args[arguments passed to both programs]:args:' \
                         '--stdin-file[stdin file supplied to both runs]:stdin file:_files' \
+                        '--sandbox[run both host subprocesses in hardened isolated mode]' \
                         '1:original:_files' \
                         '2:candidate:_files'
                     ;;
@@ -114,9 +121,11 @@ _phantom() {
                 catalog)
                     _arguments \
                         '(-h --help)'{-h,--help}'[show help]' \
-                        '--format[output format]:format:(text markdown json)' \
+                        '--format[output format]:format:(text markdown json codeowners)' \
                         '--json[output catalog as JSON]' \
-                        '--all[include unannotated Python files]' \
+                        '--all[include unannotated source files]' \
+                        '--polyglot[scan supported non-Python languages too]' \
+                        '--check-stale[flag unused counters, unhandled events, and parse errors]' \
                         '--author[filter by meta.author]:author:' \
                         '--tag[filter by meta.tags]:tag:' \
                         '--warnings-only[only show files with diagnostic.warn]' \
@@ -134,6 +143,24 @@ _phantom() {
                         '--in-place[modify FILE in place]' \
                         '--check[exit 1 if stripping would change the file]' \
                         '1:file:_files'
+                    ;;
+                # convert
+                convert)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[show help]' \
+                        '--to[target encoding]:encoding:(comment whitespace unicode)' \
+                        '(-o --output)'{-o,--output}'[write converted output to FILE]:output:_files' \
+                        '--in-place[modify FILE in place]' \
+                        '1:file:_files'
+                    ;;
+                # init
+                init)
+                    _arguments \
+                        '(-h --help)'{-h,--help}'[show help]' \
+                        '--dir[target repository directory]:dir:_files -/' \
+                        '--ci[generate GitHub Actions workflow]' \
+                        '--pre-commit[generate pre-commit config]' \
+                        '--force[overwrite existing files]'
                     ;;
             esac
             ;;

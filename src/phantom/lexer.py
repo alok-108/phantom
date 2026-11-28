@@ -96,7 +96,10 @@ class PhantomLexer:
         so a broken file is still reported the same way as before.
         """
         lines = split_physical_lines(self.source)
-        string_lines = _string_literal_lines(self.source)
+        is_python_source = self.filename == "<string>" or self.filename.endswith(
+            (".py", ".pyi", ".pyw")
+        ) or "." not in self.filename.replace("\\", "/").rsplit("/", 1)[-1]
+        string_lines = _string_literal_lines(self.source) if is_python_source else None
         state = LexerState.NORMAL
 
         for line_idx, raw_line in enumerate(lines):

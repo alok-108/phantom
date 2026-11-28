@@ -49,19 +49,56 @@ def _matches_exclude(path: str, patterns: Sequence[str]) -> bool:
     return False
 
 
-def discover_python_files(
+PYTHON_EXTENSIONS: tuple[str, ...] = (".py",)
+
+POLYGLOT_EXTENSIONS: tuple[str, ...] = (
+    ".py",
+    ".pyi",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".go",
+    ".rs",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".java",
+    ".kt",
+    ".swift",
+    ".cs",
+    ".rb",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".md",
+)
+
+
+def discover_source_files(
     paths: Sequence[str],
+    *,
+    extensions: Sequence[str] = PYTHON_EXTENSIONS,
     exclude: Sequence[str] = (),
     ignore_dirs: frozenset[str] = DEFAULT_IGNORE_DIRS,
 ) -> tuple[list[str], list[str]]:
-    """Expand *paths* into ``(files, missing)``.
+    """Expand *paths* into ``(files, missing)`` for the requested *extensions*.
 
     - Existing files are kept as given (unless excluded by *exclude*).
-    - Existing directories are walked recursively for ``*.py`` files in
-      deterministic sorted order, skipping *ignore_dirs* and ``*.egg-info``.
+    - Existing directories are walked recursively for files ending with any
+      suffix in *extensions* in deterministic sorted order, skipping
+      *ignore_dirs* and ``*.egg-info``.
     - Non-existent paths are returned in *missing* so callers can report them.
     - Results are deduplicated by normalized path while preserving order.
     """
+    norm_exts = tuple(ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in extensions)
     discovered: list[str] = []
     missing: list[str] = []
     seen: set[str] = set()
@@ -87,9 +124,24 @@ def discover_python_files(
                     and not _matches_exclude(os.path.join(dirpath, d), exclude)
                 )
                 for fname in sorted(filenames):
-                    if fname.endswith(".py"):
+                    lower = fname.lower()
+                    if any(lower.endswith(ext) for ext in norm_exts):
                         _add(os.path.join(dirpath, fname))
         else:
             missing.append(raw_path)
 
     return discovered, missing
+
+
+def discover_python_files(
+    paths: Sequence[str],
+    exclude: Sequence[str] = (),
+    ignore_dirs: frozenset[str] = DEFAULT_IGNORE_DIRS,
+) -> tuple[list[str], list[str]]:
+    """Expand *paths* into ``(files, missing)`` for ``*.py`` files."""
+    return discover_source_files(
+        paths,
+        extensions=PYTHON_EXTENSIONS,
+        exclude=exclude,
+        ignore_dirs=ignore_dirs,
+    )

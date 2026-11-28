@@ -265,17 +265,17 @@ class InstructionLinePattern:
     fullmatch = match
 
 
-# Matches a full Phantom comment-encoded instruction line.
+# Matches a full Phantom comment-encoded instruction line (`#:` or `//:`).
 # Groups: (1) leading whitespace  (2) version  (3) instruction id  (4) raw args
 COMMENT_LINE_PATTERN = InstructionLinePattern(
-    r'^(\s*)#:\s*phantom:([0-9]+\.[0-9]+\.[0-9]+)\s+'
+    r'^(\s*)(?:#|//):\s*phantom:([0-9]+\.[0-9]+\.[0-9]+)\s+'
     r'([a-z][a-z0-9]*\.[a-z][a-z0-9_]*)'
 )
 
 # Recognize malformed versions for diagnostics without accepting them as syntax.
 # The rest of the line must still have the full instruction shape.
 COMMENT_VERSION_CANDIDATE_PATTERN = InstructionLinePattern(
-    r'^(\s*)#:\s*phantom:(\S+)\s+'
+    r'^(\s*)(?:#|//):\s*phantom:(\S+)\s+'
     r'([a-z][a-z0-9]*\.[a-z][a-z0-9_]*)'
 )
 
@@ -288,12 +288,12 @@ INSTRUCTION_TEXT_PATTERN = InstructionLinePattern(
 # A line that starts like an instruction but fails the full grammar is almost
 # certainly a typo (missing parenthesis, no arguments list, ...). The lexer
 # reports it instead of silently treating it as ordinary source.
-COMMENT_ATTEMPT_PATTERN = re.compile(r'^(\s*)#:\s*phantom:')
+COMMENT_ATTEMPT_PATTERN = re.compile(r'^(\s*)(?:#|//):\s*phantom:')
 
 # A complete instruction followed by a trailing comment. The specification makes
 # such a line ordinary source, so it is only worth a warning, not an error.
 COMMENT_TRAILING_PATTERN = re.compile(
-    r'^(\s*)#:\s*phantom:\S+\s+[a-z][a-z0-9]*\.[a-z][a-z0-9_]*\(.*\)\s*#.*$'
+    r'^(\s*)(?:#|//):\s*phantom:\S+\s+[a-z][a-z0-9]*\.[a-z][a-z0-9_]*\(.*\)\s*(?:#|//).*$'
 )
 
 # Validates an instruction identifier like "event.declare"

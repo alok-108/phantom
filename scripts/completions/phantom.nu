@@ -37,6 +37,8 @@ export extern "phantom check" [
     --format: string@"nu-complete phantom format" # Output format (text, json, sarif)
     --json                       # Output validation findings as JSON
     --exclude: string            # Skip files matching glob PATTERN (repeatable)
+    --polyglot                   # Scan supported non-Python languages too
+    --homoglyphs                 # Detect mixed-script homoglyph spoofing
     --deny: string               # Deny capability CAP (repeatable)
     --allow-only: string         # Allow ONLY capability CAP (repeatable)
     ...file: path                # Source file(s) to check
@@ -62,6 +64,8 @@ export extern "phantom run" [
     --allow-only: string         # Allow ONLY capability CAP (repeatable)
     --handlers-from: path        # Only import event handlers from DIR (repeatable)
     --allow-handler: string      # Pattern for allowed handlers (fnmatch)
+    --live                       # Run in-process with live function tracing
+    --sandbox                    # Run host subprocess in hardened isolated mode
     file: path                   # Source file to run
     ...host_args: string         # Arguments passed to the host program
 ]
@@ -101,6 +105,7 @@ export extern "phantom verify" [
     --max-output: int            # Per-stream host output cap in bytes
     --args: string               # Repeatable arg group passed to both programs
     --stdin-file: path           # Stdin file supplied to both runs
+    --sandbox                    # Run both host subprocesses in hardened isolated mode
     original: path               # Original program file
     candidate: path              # Candidate program file
 ]
@@ -108,9 +113,11 @@ export extern "phantom verify" [
 # Build a project-wide metadata, ownership, and diagnostic catalog
 export extern "phantom catalog" [
     --help(-h)                   # Show help
-    --format: string             # Output format (text, markdown, json)
+    --format: string             # Output format (text, markdown, json, codeowners)
     --json                       # Output catalog as JSON
-    --all                        # Include unannotated Python files
+    --all                        # Include unannotated source files
+    --polyglot                   # Scan supported non-Python languages too
+    --check-stale                # Flag unused counters, unhandled events, and parse errors
     --author: string             # Filter by meta.author
     --tag: string                # Filter by meta.tags
     --warnings-only              # Only show files with diagnostic.warn
@@ -128,4 +135,22 @@ export extern "phantom strip" [
     --in-place                   # Modify FILE in place
     --check                      # Exit 1 if stripping would change the file
     file: path                   # Source file to strip
+]
+
+# Convert Phantom instructions between encodings
+export extern "phantom convert" [
+    --help(-h)                   # Show help
+    --to: string@"nu-complete phantom encoding" # Target encoding (comment, whitespace, unicode)
+    --output(-o): path           # Write converted output to FILE
+    --in-place                   # Modify FILE in place
+    file: path                   # Source file to convert
+]
+
+# Scaffold GitHub Actions CI workflow and pre-commit config
+export extern "phantom init" [
+    --help(-h)                   # Show help
+    --dir: path                  # Target repository directory
+    --ci                         # Generate .github/workflows/phantom.yml
+    --pre-commit                 # Generate .pre-commit-config.yaml
+    --force                      # Overwrite existing files
 ]

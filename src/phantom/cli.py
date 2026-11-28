@@ -28,11 +28,16 @@ from phantom.capabilities import (
 from phantom.catalog import (
     VALID_META_KEYS,
     build_catalog,
+    render_catalog_codeowners,
     render_catalog_json,
     render_catalog_markdown,
     render_catalog_text,
 )
-from phantom.discovery import discover_python_files
+from phantom.discovery import (
+    POLYGLOT_EXTENSIONS,
+    PYTHON_EXTENSIONS,
+    discover_source_files,
+)
 from phantom.generator import (
     ComparisonVerdict,
     GenerationRequest,
@@ -54,10 +59,11 @@ from phantom.generator.workflow import source_digest
 from phantom.handler_policy import HandlerPolicy
 from phantom.ir import EncodingMode, PhantomProgram, Severity, ValidationError
 from phantom.lines import split_physical_lines
+from phantom.live import execute_host_live, initialize_for_live
 from phantom.parser import parse_file
 from phantom.runtime import PhantomRuntime
-from phantom.strip import strip_invisible, strip_phantom
-from phantom.validator import audit_source, check_policy, validate
+from phantom.strip import convert_encoding, strip_invisible, strip_phantom
+from phantom.validator import audit_homoglyphs, audit_source, check_policy, validate
 from phantom.version import __version__
 
 
@@ -205,7 +211,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         raw_paths = [raw_paths]
 
     exclude = tuple(getattr(args, "exclude", None) or ())
-    filepaths, missing_paths = discover_python_files(raw_paths, exclude=exclude)
+    extensions = POLYGLOT_EXTENSIONS if getattr(args, "polyglot", False) else PYTHON_EXTENSIONS
+    filepaths, missing_paths = discover_source_files(
+        raw_paths, extensions=extensions, exclude=exclude
+    )
 
     sources: dict[str, str] = {}
     all_diagnostics: list[Any] = []
@@ -263,6 +272,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         if args.strict:
             strict_findings = audit_source(source_text, filepath)
             file_diagnostics += strict_findings
+        if getattr(args, "homoglyphs", False):
+            file_diagnostics += audit_homoglyphs(source_text, filepath)
         # Keep --json in the same file and line order as the text output.
         file_diagnostics.sort(key=_sort_key)
         all_diagnostics += file_diagnostics
@@ -440,7 +451,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         print("Error: --max-output must be positive", file=sys.stderr)
         return 1
 
-    if read_source(filepath) is None:
+    live_mode = getattr(args, "live", False)
+    sandbox_mode = getattr(args, "sandbox", False)
+    if live_mode and sandbox_mode:
+        print("Error: --live and --sandbox cannot be combined", file=sys.stderr)
+        return 1
+
+    source_text = read_source(filepath)
+    if source_text is None:
         return 1
 
     # Extract extra arguments for host program
@@ -494,13 +512,42 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Initialize runtime
     runtime = PhantomRuntime(grant, _handler_policy_from_args(args))
+    if live_mode:
+        init_errors = initialize_for_live(runtime, source_text, program)
+        if init_errors:
+            for r_err in init_errors:
+                print(f"[RuntimeWarning] {r_err}", file=sys.stderr)
+        live_res = execute_host_live(filepath, source_text, program, runtime, args=host_args)
+        runtime.shutdown()
+        if not getattr(args, "quiet", False):
+            if live_res.stats:
+                print("\n--- Phantom Live Trace ---")
+                for stat in live_res.stats.values():
+                    print(f"  {stat.symbol}: {stat.calls} call(s), {stat.total_ms:.2f} ms")
+            if live_res.counters:
+                print("\n--- Phantom Counters ---")
+                for cname, (val, lim) in sorted(live_res.counters.items()):
+                    print(f"  {cname}: {val}/{lim}")
+            records = runtime.get_diagnostics()
+            if records:
+                print("\n--- Phantom Diagnostics ---")
+                for record in records:
+                    print(str(record))
+        return live_res.exit_code
+
     init_errors = runtime.initialize(program)
     if init_errors:
         for r_err in init_errors:
             print(f"[RuntimeWarning] {r_err}", file=sys.stderr)
 
     # Execute host program
-    host_res = runtime.execute_host(filepath, args=host_args, timeout=timeout, max_output_bytes=max_output)
+    host_res = runtime.execute_host(
+        filepath,
+        args=host_args,
+        timeout=timeout,
+        max_output_bytes=max_output,
+        sandbox=sandbox_mode,
+    )
 
     # Shutdown runtime
     runtime.shutdown()
@@ -820,7 +867,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if cases is None and (getattr(args, "args", None) or getattr(args, "stdin_file", None)):
         return 1
 
-    result = compare_behavior(original, candidate, timeout=args.timeout, cases=cases, max_output_bytes=getattr(args, "max_output", None))
+    result = compare_behavior(
+        original,
+        candidate,
+        timeout=args.timeout,
+        cases=cases,
+        max_output_bytes=getattr(args, "max_output", None),
+        sandbox=getattr(args, "sandbox", False),
+    )
     label, code = _VERDICT_LABELS[result.verdict]
     if len(result.case_results) > 1 and result.verdict == ComparisonVerdict.EQUIVALENT:
         label = f"Tested equivalence for {len(result.case_results)} cases"
@@ -883,6 +937,8 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         tag=getattr(args, "tag", None),
         warnings_only=getattr(args, "warnings_only", False),
         require_meta=require_meta,
+        polyglot=getattr(args, "polyglot", False),
+        check_stale=getattr(args, "check_stale", False),
     )
 
     for missing in report.missing_paths:
@@ -893,6 +949,8 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         rendered = render_catalog_json(report)
     elif fmt == "markdown":
         rendered = render_catalog_markdown(report)
+    elif fmt == "codeowners":
+        rendered = render_catalog_codeowners(report)
     else:
         rendered = render_catalog_text(report)
 
@@ -909,7 +967,7 @@ def cmd_catalog(args: argparse.Namespace) -> int:
 
     if report.missing_paths:
         return 1
-    if report.policy_violations:
+    if report.policy_violations or report.stale_findings:
         return 2
     return 0
 
@@ -965,6 +1023,129 @@ def cmd_strip(args: argparse.Namespace) -> int:
     return 0
 
 
+_INIT_CI_WORKFLOW = """name: Phantom Security & Catalog Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  phantom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Phantom
+        run: pip install "git+https://github.com/alok-108/phantom.git"
+      - name: Audit hidden Unicode & homoglyphs (SARIF)
+        run: phantom check --strict --homoglyphs --polyglot --format sarif . > phantom.sarif
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: phantom.sarif
+          category: phantom
+"""
+
+_INIT_PRECOMMIT = """repos:
+  - repo: https://github.com/alok-108/phantom
+    rev: v0.1.1
+    hooks:
+      - id: phantom-strict
+"""
+
+
+def cmd_convert(args: argparse.Namespace) -> int:
+    """Convert Phantom instructions in a file to a target encoding (default: comment)."""
+    filepath = args.file
+    if not os.path.isfile(filepath):
+        print(f"Error: File not found: '{filepath}'", file=sys.stderr)
+        return 1
+
+    output_path = getattr(args, "output", None)
+    in_place = getattr(args, "in_place", False)
+    if output_path and in_place:
+        print("Error: --output and --in-place cannot be combined", file=sys.stderr)
+        return 1
+    if output_path and os.path.abspath(output_path) == os.path.abspath(filepath):
+        print("Error: --output must differ from the input file (use --in-place)", file=sys.stderr)
+        return 1
+
+    target = _ENCODING_ALIASES.get(getattr(args, "to", "comment"))
+    if target is None:
+        print("Error: unsupported target encoding (use comment, whitespace, or unicode)", file=sys.stderr)
+        return 1
+
+    source = read_source(filepath)
+    if source is None:
+        return 1
+
+    try:
+        result = convert_encoding(source, target_mode=target, filename=filepath)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    if in_place:
+        if result.changed:
+            with open(filepath, "w", encoding="utf-8", newline="") as f:
+                f.write(result.source)
+        return 0
+    if output_path:
+        with open(output_path, "w", encoding="utf-8", newline="") as f:
+            f.write(result.source)
+        return 0
+
+    sys.stdout.write(result.source)
+    return 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Scaffold Phantom CI workflow and/or pre-commit config in a repository."""
+    target_dir = getattr(args, "dir", ".") or "."
+    if not os.path.isdir(target_dir):
+        print(f"Error: Directory not found: '{target_dir}'", file=sys.stderr)
+        return 1
+
+    want_ci = getattr(args, "ci", False)
+    want_precommit = getattr(args, "pre_commit", False)
+    if not want_ci and not want_precommit:
+        want_ci = True
+        want_precommit = True
+
+    force = getattr(args, "force", False)
+    created: list[str] = []
+    skipped: list[str] = []
+
+    targets: list[tuple[str, str]] = []
+    if want_ci:
+        targets.append((os.path.join(target_dir, ".github", "workflows", "phantom.yml"), _INIT_CI_WORKFLOW))
+    if want_precommit:
+        targets.append((os.path.join(target_dir, ".pre-commit-config.yaml"), _INIT_PRECOMMIT))
+
+    for path, content in targets:
+        if os.path.exists(path) and not force:
+            skipped.append(path)
+            continue
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(content)
+        created.append(path)
+
+    for p in created:
+        print(f"Created: {p}")
+    for p in skipped:
+        print(f"Skipped (already exists; pass --force to overwrite): {p}")
+    return 0
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Main Parser & Entry Point
 # ──────────────────────────────────────────────────────────────────────
@@ -1013,6 +1194,16 @@ def create_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PATTERN",
         help="Skip files or directories matching glob PATTERN (repeatable)",
+    )
+    check_p.add_argument(
+        "--polyglot",
+        action="store_true",
+        help="Scan supported non-Python languages too (JS/TS, Go, Rust, C/C++, Java, YAML, Markdown)",
+    )
+    check_p.add_argument(
+        "--homoglyphs",
+        action="store_true",
+        help="Detect mixed-script Cyrillic/Greek homoglyph spoofing inside identifiers",
     )
     _add_policy_args(check_p)
 
@@ -1063,6 +1254,16 @@ def create_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PATTERN",
         help="Also allow handlers whose dotted path matches PATTERN (fnmatch, e.g. 'myapp.hooks.*')",
+    )
+    run_p.add_argument(
+        "--live",
+        action="store_true",
+        help="Run in-process with live function call tracing, timing, and function-bound counters/events",
+    )
+    run_p.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="Run host subprocess in hardened isolated mode (python -I, scrubbed env, isolated temp cwd, POSIX rlimits)",
     )
     run_p.add_argument(
         "host_args",
@@ -1166,6 +1367,11 @@ def create_parser() -> argparse.ArgumentParser:
         "(repeatable; cases are paired with argument groups by position, "
         "and a case with no stdin file gets an empty stdin)",
     )
+    verify_p.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="Run both host subprocesses in hardened isolated sandbox mode",
+    )
 
     # catalog
     catalog_p = subparsers.add_parser(
@@ -1180,7 +1386,7 @@ def create_parser() -> argparse.ArgumentParser:
     )
     catalog_p.add_argument(
         "--format",
-        choices=("text", "markdown", "json"),
+        choices=("text", "markdown", "json", "codeowners"),
         default="text",
         help="Output format (default: text)",
     )
@@ -1192,7 +1398,17 @@ def create_parser() -> argparse.ArgumentParser:
     catalog_p.add_argument(
         "--all",
         action="store_true",
-        help="Include Python files with no Phantom annotations",
+        help="Include unannotated source files",
+    )
+    catalog_p.add_argument(
+        "--polyglot",
+        action="store_true",
+        help="Scan supported non-Python languages too (JS/TS, Go, Rust, C/C++, Java, YAML, Markdown)",
+    )
+    catalog_p.add_argument(
+        "--check-stale",
+        action="store_true",
+        help="Flag unused counters, unhandled declared events, and parse errors (exit 2 if any)",
     )
     catalog_p.add_argument(
         "--author",
@@ -1257,6 +1473,56 @@ def create_parser() -> argparse.ArgumentParser:
         help="Exit 1 if stripping would change the file, 0 if already clean",
     )
 
+    # convert
+    convert_p = subparsers.add_parser(
+        "convert",
+        help="Convert Phantom instructions to formatter-safe comment or other encodings",
+    )
+    convert_p.add_argument("file", help="Source file to convert")
+    convert_p.add_argument(
+        "--to",
+        choices=("comment", "whitespace", "unicode"),
+        default="comment",
+        help="Target encoding (default: comment — formatter-safe)",
+    )
+    convert_p.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="Write converted output to FILE instead of stdout",
+    )
+    convert_p.add_argument(
+        "--in-place",
+        action="store_true",
+        help="Modify FILE in place",
+    )
+
+    # init
+    init_p = subparsers.add_parser(
+        "init",
+        help="Scaffold GitHub Actions CI workflow and pre-commit config for Phantom",
+    )
+    init_p.add_argument(
+        "--dir",
+        default=".",
+        help="Target repository directory (default: current directory)",
+    )
+    init_p.add_argument(
+        "--ci",
+        action="store_true",
+        help="Generate .github/workflows/phantom.yml",
+    )
+    init_p.add_argument(
+        "--pre-commit",
+        action="store_true",
+        help="Generate .pre-commit-config.yaml",
+    )
+    init_p.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing files",
+    )
+
     return parser
 
 
@@ -1305,6 +1571,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_catalog(args)
     elif args.command == "strip":
         return cmd_strip(args)
+    elif args.command == "convert":
+        return cmd_convert(args)
+    elif args.command == "init":
+        return cmd_init(args)
     else:
         parser.print_help()
         return 0

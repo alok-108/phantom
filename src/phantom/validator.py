@@ -261,6 +261,76 @@ def audit_source(source: str, filename: str = "<string>") -> list[ValidationErro
     return findings
 
 
+# Common Cyrillic and Greek letters visually confusable with ASCII Latin letters
+# (spelled as hex code points to keep source files pure ASCII).
+_CONFUSABLE_CODEPOINTS: frozenset[int] = frozenset(
+    {
+        # Cyrillic uppercase/lowercase lookalikes (A, B, C, E, H, I, J, K, M, O, P, S, T, X, Y, ...)
+        0x0405, 0x0406, 0x0408, 0x0410, 0x0412, 0x0415, 0x041A, 0x041C, 0x041D, 0x041E,
+        0x0420, 0x0421, 0x0422, 0x0425, 0x0430, 0x0435, 0x043E, 0x0440, 0x0441, 0x0443,
+        0x0445, 0x0455, 0x0456, 0x0458, 0x04BB, 0x04CF,
+        # Greek uppercase/lowercase lookalikes (A, B, E, H, I, K, M, N, O, P, T, X, Y, Z, alpha, omicron, rho, ...)
+        0x0391, 0x0392, 0x0395, 0x0396, 0x0397, 0x0399, 0x039A, 0x039C, 0x039D, 0x039F,
+        0x03A1, 0x03A4, 0x03A5, 0x03A7, 0x03B1, 0x03BF, 0x03C1, 0x03C5, 0x03BD,
+    }
+)
+
+_IDENT_WORD_RE = re.compile(r"[^\W\d_][\w]*", re.UNICODE)
+
+
+def audit_homoglyphs(source: str, filename: str = "<string>") -> list[ValidationError]:
+    """Detect mixed-script homoglyph / confusable characters inside identifiers.
+
+    Flags identifiers that mix ASCII Latin letters with Cyrillic/Greek
+    lookalikes (for example Cyrillic U+0430 inside ``p\\u0430yment``) or
+    identifiers composed entirely of Cyrillic/Greek ASCII-lookalikes in code.
+    Reads text only; never executes or rewrites it.
+    """
+    import unicodedata
+
+    from phantom.ir import EncodingMode, SourceLocation
+
+    findings: list[ValidationError] = []
+    for lineno, line in enumerate(split_physical_lines(source), start=1):
+        # Strip standard single-line comments before scanning code identifiers
+        # so international comments in Russian/Greek are never false positives.
+        code_part = line
+        for marker in ("#", "//"):
+            idx = code_part.find(marker)
+            if idx != -1:
+                # Only strip if not inside quotes (simple odd-quote check)
+                prefix = code_part[:idx]
+                if prefix.count('"') % 2 == 0 and prefix.count("'") % 2 == 0:
+                    code_part = prefix
+        for match in _IDENT_WORD_RE.finditer(code_part):
+            word = match.group(0)
+            has_ascii_letter = any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in word)
+            confusables = [
+                (match.start() + offset, ch)
+                for offset, ch in enumerate(word)
+                if ord(ch) in _CONFUSABLE_CODEPOINTS
+            ]
+            if not confusables:
+                continue
+            # Flag mixed-script (Latin + confusable) or pure-confusable ASCII-spoof identifiers.
+            all_confusable = all(
+                ord(ch) in _CONFUSABLE_CODEPOINTS or ch == "_" or ch.isdigit()
+                for ch in word
+            )
+            if has_ascii_letter or all_confusable:
+                col, ch = confusables[0]
+                uname = unicodedata.name(ch, f"U+{ord(ch):04X}")
+                kind = "mixed-script" if has_ascii_letter else "confusable-script"
+                findings.append(
+                    ValidationError(
+                        f"Suspicious {kind} homoglyph U+{ord(ch):04X} ({uname}) "
+                        f"in identifier '{word}'",
+                        source=SourceLocation(filename, lineno, col, EncodingMode.COMMENT),
+                    )
+                )
+    return findings
+
+
 def check_policy(program: PhantomProgram, grant: CapabilityGrant) -> list[ValidationError]:
     """Report every instruction that needs a capability the policy does not grant.
 

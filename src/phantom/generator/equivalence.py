@@ -37,6 +37,7 @@ def compare_behavior(
     timeout: float = 30.0,
     cases: list[VerificationCase] | tuple[VerificationCase, ...] | None = None,
     max_output_bytes: int | None = None,
+    sandbox: bool = False,
 ) -> ComparisonResult:
     """Run both sources and compare their observable behavior.
 
@@ -77,6 +78,7 @@ def compare_behavior(
                 timeout=timeout,
                 stdin_text=stdin_text,
                 max_output_bytes=max_output_bytes,
+                sandbox=sandbox,
             )
             cand = execute_host_program(
                 os.path.join(dirs[1], _SCRIPT_NAME),
@@ -84,6 +86,7 @@ def compare_behavior(
                 timeout=timeout,
                 stdin_text=stdin_text,
                 max_output_bytes=max_output_bytes,
+                sandbox=sandbox,
             )
             compared = CaseComparison(
                 case=case,
