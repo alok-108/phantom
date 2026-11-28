@@ -16,7 +16,7 @@
 # offers a flag that belongs to generate.
 set _phantom_subcommands = (check inspect run generate diff verify)
 set _phantom_global_flags = (-h --help --version -V --no-color)
-set _phantom_check_flags = (-h --help -q --quiet --strict --format --deny --allow-only)
+set _phantom_check_flags = (-h --help -q --quiet --strict --format --deny --allow-only --json)
 set _phantom_inspect_flags = (-h --help --json --strict --deny --allow-only)
 set _phantom_run_flags = (-h --help -q --quiet --timeout --max-output --deny --allow-only --handlers-from --allow-handler)
 set _phantom_generate_flags = (-h --help --stdin --intent --placement --encoding --output -o --dry-run --provider --plan-file --allow-remote)
