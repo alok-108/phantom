@@ -17,6 +17,7 @@ Every command and output here is produced by the files in this directory and is 
 | 12 | Rejected generation / detected behavior change | `generation/` | below |
 | 13 | Bounded counter lifecycle | `counters.py` | `phantom run docs/examples/counters.py` |
 | 14 | Provenance metadata and reviewer note | `provenance.py` | `phantom run docs/examples/provenance.py` |
+| 15 | Diagnostic notes and warnings | `diagnostics.py` | `phantom run docs/examples/diagnostics.py` |
 
 Examples 1–9 and 13 are walked through with output in [../QUICKSTART.md](../QUICKSTART.md) and [../RUNTIME.md](../RUNTIME.md). `whitespace.py`, `unicode.py` and `hybrid.py` are produced by `python scripts/build_examples.py` because their payload is invisible.
 
@@ -97,3 +98,35 @@ Result: Behavior difference detected
 ```
 
 Exit 1. An inconclusive result (exit 3) occurs when a program times out; see `tests/test_equivalence.py`.
+
+## 15. Diagnostics
+
+`diagnostic.note` and `diagnostic.warn` attach a message to the file without changing the host. `phantom inspect docs/examples/diagnostics.py` lists both with the capability they need, `cap.diagnostics`, and `phantom check docs/examples/diagnostics.py` reports `0 error(s), 0 warning(s)`: a `diagnostic.warn` is a message for the reader, not a validation warning.
+
+```bash
+phantom run docs/examples/diagnostics.py
+```
+
+```text
+=== Phantom Runtime v0.1.1 ===
+[OK] Validation passed (2 instruction(s), 0 warning(s))
+Average of 3 readings: 12.92
+
+--- Phantom Diagnostics ---
+[INFO] [docs/examples/diagnostics.py:23:0 [comment]] average() expects at least one reading
+[WARNING] [docs/examples/diagnostics.py:24:0 [comment]] the readings are hard-coded for this example
+```
+
+Exit 0. With the capability denied, both instructions are validation errors and the host never starts:
+
+```bash
+phantom run docs/examples/diagnostics.py --deny cap.diagnostics
+```
+
+```text
+[ERROR] docs/examples/diagnostics.py:23:0 [comment]: Instruction 'diagnostic.note' requires cap.diagnostics, which the capability policy denies
+[ERROR] docs/examples/diagnostics.py:24:0 [comment]: Instruction 'diagnostic.warn' requires cap.diagnostics, which the capability policy denies
+Validation failed: 2 error(s), 0 warning(s)
+```
+
+(exit 2; these lines go to stderr.) `phantom inspect docs/examples/diagnostics.py --deny cap.diagnostics` marks both instructions `BLOCKED (denied: cap.diagnostics)`.

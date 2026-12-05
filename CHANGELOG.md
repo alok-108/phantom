@@ -25,6 +25,7 @@ All notable changes to Phantom are documented here. The format follows [Keep a C
 - Hygiene test ensuring every editor syntax definition in `scripts/syntax/` is documented in `docs/INSTALLATION.md` (#307).
 - tcsh tab completion script (`scripts/completions/phantom.tcsh`) for subcommands, flags scoped to each subcommand, and flag values (#277).
 - Vietnamese Quickstart translation (`docs/vi/QUICKSTART.md`) (#298).
+- Diagnostics example (`docs/examples/diagnostics.py`) showing `diagnostic.note` and `diagnostic.warn` under `phantom inspect`, `phantom check` and `phantom run`, with `cap.diagnostics` granted and denied (#295).
 - Xonsh tab completion script (`scripts/completions/phantom.xsh`) for subcommands, flags and flag values (#297).
 - Comprehensive test coverage for CLI error and edge paths across `check`, `inspect`, `run`, `generate`, and `verify` (#62, #294).
 - `meta.description(text)` instruction: records a short description of the layer's purpose as metadata (capability `cap.metadata`); a second `meta.description` is a validation warning, like the other `meta.*` instructions (#99).

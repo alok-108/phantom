@@ -33,14 +33,15 @@ def _python(path: Path) -> subprocess.CompletedProcess:
     )
 
 
-@pytest.mark.parametrize("name", ["hello", "comments", "whitespace", "unicode", "hybrid", "events", "policy", "hooks", "counters"])
+@pytest.mark.parametrize("name", ["hello", "comments", "whitespace", "unicode", "hybrid", "events", "policy", "hooks", "counters", "diagnostics"])
 def test_plain_python_runs_every_example(name):
     result = _python(EXAMPLES / f"{name}.py")
     assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize(
-    "name", ["hello", "comments", "whitespace", "unicode", "hybrid", "events", "policy", "hooks"]
+    "name",
+    ["hello", "comments", "whitespace", "unicode", "hybrid", "events", "policy", "hooks", "diagnostics"],
 )
 def test_examples_check_clean_even_in_strict_mode(name):
     result = _phantom("check", "--strict", f"docs/examples/{name}.py")
@@ -131,6 +132,37 @@ def test_counters_run_output():
         "[WARNING] RuntimeError: Counter 'api_calls' decremented below 0",
         "[INFO] [docs/examples/counters.py:33:0 [comment]] boundary handling complete",
     ]
+
+
+def test_diagnostics_run_output():
+    result = _phantom("run", "docs/examples/diagnostics.py")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "=== Phantom Runtime v0.1.1 ===",
+        "[OK] Validation passed (2 instruction(s), 0 warning(s))",
+        "Average of 3 readings: 12.92",
+        "",
+        "--- Phantom Diagnostics ---",
+        "[INFO] [docs/examples/diagnostics.py:23:0 [comment]] average() expects at least one reading",
+        "[WARNING] [docs/examples/diagnostics.py:24:0 [comment]] the readings are hard-coded for this example",
+    ]
+
+
+def test_diagnostics_example_with_the_capability_denied():
+    run = _phantom("run", "docs/examples/diagnostics.py", "--deny", "cap.diagnostics")
+    assert run.returncode == 2
+    assert run.stdout.splitlines() == ["=== Phantom Runtime v0.1.1 ==="]
+    assert run.stderr.splitlines() == [
+        "[ERROR] docs/examples/diagnostics.py:23:0 [comment]: Instruction 'diagnostic.note' "
+        "requires cap.diagnostics, which the capability policy denies",
+        "[ERROR] docs/examples/diagnostics.py:24:0 [comment]: Instruction 'diagnostic.warn' "
+        "requires cap.diagnostics, which the capability policy denies",
+        "Validation failed: 2 error(s), 0 warning(s)",
+    ]
+
+    inspect = _phantom("inspect", "docs/examples/diagnostics.py", "--deny", "cap.diagnostics")
+    assert inspect.returncode == 0, inspect.stderr
+    assert inspect.stdout.count("BLOCKED (denied: cap.diagnostics)") == 2
 
 
 def test_run_forwards_stdout_and_stderr_without_extra_blank_lines(tmp_path):
