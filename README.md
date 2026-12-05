@@ -101,6 +101,8 @@ pip install -e ".[llm]"       # optional: google-genai for `phantom generate`
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for details and editor support.
 Kate and KWrite users can install [the Phantom syntax definition](scripts/syntax/phantom.xml)
 using the [Kate / KWrite instructions](docs/INSTALLATION.md#kate--kwrite).
+Kakoune users can source [the Phantom highlighter](scripts/syntax/phantom.kak)
+from their `kakrc`; see the [Kakoune instructions](docs/INSTALLATION.md#kakoune).
 
 ## Quick start
 
