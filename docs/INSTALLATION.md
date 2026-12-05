@@ -323,6 +323,28 @@ mkdir -p ~/.config/micro/syntax
 cp scripts/syntax/phantom.yaml ~/.config/micro/syntax/
 ```
 
+### Kakoune
+
+`scripts/syntax/phantom.kak` draws the Phantom instruction layer on top of
+Kakoune's own `python` highlighting. It highlights the `#: phantom:<version>`
+prefix, the Phantom instruction keywords, string, integer and identifier
+arguments, and the whitespace, zero-width and hybrid encoding markers
+(`#:ws:begin`, `#:ws:end`, `#:zw:begin`, `#:zw:end`, `#:phantom:hybrid`).
+
+Copy the file into your Kakoune configuration directory and source it from
+your `kakrc`:
+
+```bash
+mkdir -p ~/.config/kak
+cp scripts/syntax/phantom.kak ~/.config/kak/phantom.kak
+printf 'source "%%val{config}/phantom.kak"\n' >> ~/.config/kak/kakrc
+```
+
+Kakoune reads the `kakrc` after its own filetype scripts, and that order matters:
+if `python.kak` loads after this file, its colours cover the Phantom ones. Every
+`*.py` file gets the extra highlighting, and lines outside the instruction layer
+look the same as before.
+
 ### TextMate
 
 The standard TextMate grammar definition is available in `scripts/syntax/phantom.tmLanguage.json`. It can be used in TextMate, VS Code, and other editors or language tooling supporting `.tmLanguage.json` grammars.

@@ -14,6 +14,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from phantom.grammar import INSTRUCTION_REGISTRY
+
 ROOT = Path(__file__).parent.parent
 SCANNED = [
     *sorted((ROOT / "src").rglob("*.py")),
@@ -650,6 +652,41 @@ def test_kate_syntax_is_opt_in_and_preserves_python_highlighting():
     assert host[-1].tag == "IncludeRules"
     assert host[-1].get("context") == "##Python"
     assert all(rule.get("firstNonSpace") == "true" for rule in host[:-1])
+
+
+# Kakoune highlighting for the Phantom instruction layer (#230).
+KAKOUNE_SYNTAX = ROOT / "scripts" / "syntax" / "phantom.kak"
+
+
+def test_kakoune_syntax_highlights_phantom_instructions():
+    assert KAKOUNE_SYNTAX.is_file(), "scripts/syntax/phantom.kak is missing"
+    text = KAKOUNE_SYNTAX.read_text(encoding="utf-8")
+    assert "WinSetOption filetype=python" in text, (
+        "phantom.kak must draw over Kakoune's python highlighting"
+    )
+    assert r"#:\h*phantom:\d+\.\d+\.\d+" in text, (
+        "phantom.kak must highlight the #: phantom:<version> prefix"
+    )
+    for instruction in INSTRUCTION_REGISTRY:
+        escaped = instruction.replace(".", r"\.")
+        assert escaped in text, f"phantom.kak does not highlight {instruction}"
+    for marker in PHANTOM_NANO_MARKERS:
+        assert marker in text, f"phantom.kak does not highlight the {marker} marker"
+
+
+def test_kakoune_syntax_rules_are_anchored_to_phantom_comments():
+    text = KAKOUNE_SYNTAX.read_text(encoding="utf-8")
+    rules = re.findall(
+        r"^add-highlighter shared/phantom/\S*[^/\s] (?:regex|region) '([^']+)'",
+        text,
+        re.MULTILINE,
+    )
+    assert len(rules) == 2, "phantom.kak should have one marker rule and one instruction region"
+    for rule in rules:
+        assert rule.startswith(r"^\h*") and "#:" in rule, (
+            "a top-level phantom.kak rule must start at a '#:' comment, "
+            "otherwise ordinary text is highlighted as Phantom"
+        )
 
 
 def test_all_syntax_definitions_documented_in_installation_guide():
