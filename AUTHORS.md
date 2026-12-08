@@ -26,6 +26,7 @@ We welcome contributions from anyone interested in dual-layer programming, sourc
 - Noah Khomer ([@noahkhomer18](https://github.com/noahkhomer18))
 - Oikantik Basu ([@Golden007-prog](https://github.com/Golden007-prog))
 - Sahil Dhonde ([@SahilDhonde-9](https://github.com/SahilDhonde-9))
+- [@satlasco](https://github.com/satlasco)
 - [@Sinkleberg](https://github.com/Sinkleberg)
 - Yashvardhan Singh ([@Yashvardhan0904](https://github.com/Yashvardhan0904))
 - [@Zhuyuyangyy](https://github.com/Zhuyuyangyy)

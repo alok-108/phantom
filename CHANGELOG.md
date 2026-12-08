@@ -85,6 +85,7 @@ All notable changes to Phantom are documented here. The format follows [Keep a C
 - Support space-containing paths and multiline YAML inputs in CI checks and GitHub Action (#85)
 
 ### Documentation
+- Add a Turkish (Türkçe) translation of the Quickstart guide (`docs/tr/QUICKSTART.md`) and link it from the language switchers in `README.md` and `docs/QUICKSTART.md` (#271).
 - Add an Indonesian (Bahasa Indonesia) translation of the Quickstart guide (`docs/id/QUICKSTART.md`) and link it from the language switchers in `README.md` and `docs/QUICKSTART.md`.
 - Add a Japanese translation of the Quickstart guide (docs/ja/QUICKSTART.md).
 - `docs/CI.md`: using Phantom in CI (the reusable GitHub Action and `scripts/ci_check.sh`) and Phantom's own quality gates.
